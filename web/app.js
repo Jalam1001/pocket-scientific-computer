@@ -1,7 +1,6 @@
 // Pocket Scientific Computer - user interface (v0.1)
 // All arithmetic is done by the C engine compiled to WebAssembly
 // (engine/psc_engine.wasm). This file only handles input and display.
-import createPscEngine from "./engine/psc_engine.mjs";
 
 const $ = (id) => document.getElementById(id);
 const exprEl = $("expr"), resultEl = $("result"), statusEl = $("status");
@@ -18,6 +17,9 @@ let history = loadHistory();
 // ---------- engine ----------
 async function initEngine() {
   try {
+    // Dynamic import so a loading problem is reported in the status line
+    // instead of silently stopping the whole UI module.
+    const { default: createPscEngine } = await import("./engine/psc_engine.mjs");
     const M = await createPscEngine();
     const evalToString = M.cwrap("psc_eval_to_string", "string", ["string"]);
     const lastError = M.cwrap("psc_last_error", "number", []);

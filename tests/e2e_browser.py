@@ -32,8 +32,14 @@ with sync_playwright() as p:
     page.on("request", lambda r: wasm_requests.append(r.url) if r.url.endswith(".wasm") else None)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("console", lambda m: print("  [console.%s] %s" % (m.type, m.text)) if m.type in ("error", "warning") else None)
+    page.on("requestfailed", lambda r: print("  [requestfailed] %s %s" % (r.url, r.failure)))
     page.goto(url, wait_until="networkidle")
-    page.wait_for_function("window.psc && window.psc.version", timeout=15000)
+    try:
+        page.wait_for_function("window.psc && window.psc.version", timeout=15000)
+    except Exception:
+        print("engine did not load; status line:", page.inner_text("#status"), "| page errors:", errors, "| wasm:", wasm_requests)
+        raise
     check("engine loaded via WebAssembly", any(u.endswith("psc_engine.wasm") for u in wasm_requests), str(wasm_requests))
     check("engine version", page.evaluate("window.psc.version") == "0.1.0")
 
