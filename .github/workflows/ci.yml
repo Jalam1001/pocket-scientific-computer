@@ -111,6 +111,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+          cache: gradle
       - uses: actions/download-artifact@v4
         with:
           name: web-dist
@@ -133,7 +134,9 @@ jobs:
           else
             echo "::warning::No keystore secret - APK signed with the debug key"
           fi
-          cd android && ./gradlew --no-daemon assembleRelease
+          cd android
+          # retry once: Maven Central occasionally answers 429 to CI runners
+          ./gradlew --no-daemon assembleRelease || { sleep 30; ./gradlew --no-daemon assembleRelease; }
           mkdir -p ../apk && cp app/build/outputs/apk/release/app-release.apk ../apk/PocketScientificComputer-v0.1.0.apk
           rm -f $RUNNER_TEMP/psc-release.jks
       - name: Verify APK (signature, manifest, bundled web assets)

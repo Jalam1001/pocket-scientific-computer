@@ -18,5 +18,6 @@ const version = pkg.version + "-" + hash.digest("hex").slice(0, 10);
 const list = ["./", ...assets.map((f) => "./" + f)];
 const swPath = join(dir, "sw.js");
 const sw = readFileSync(swPath, "utf8").replace("__PSC_VERSION__", version).replace("__PSC_ASSETS__", JSON.stringify(list, null, 2));
+if (sw.includes("__PSC_")) throw new Error("unreplaced placeholder in sw.js");
 writeFileSync(swPath, sw);
 console.log("service worker " + version + " precaches " + list.length + " URLs");

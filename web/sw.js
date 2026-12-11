@@ -1,6 +1,6 @@
 // Service worker: precaches every asset (including the .wasm engine) so the
 // app works fully offline after the first visit. The build script replaces
-// __PSC_VERSION__ and __PSC_ASSETS__ (see scripts/build-web.sh).
+// the version and asset-list placeholders below (scripts/finalize-sw.mjs).
 const VERSION = "__PSC_VERSION__";
 const CACHE = "psc-" + VERSION;
 const ASSETS = __PSC_ASSETS__;

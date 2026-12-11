@@ -77,8 +77,12 @@ with sync_playwright() as p:
         page.screenshot(path=shots + "/phone-landscape.png")
 
     if offline:
-        page.wait_for_function("navigator.serviceWorker && navigator.serviceWorker.controller !== null || (location.reload(), false)", timeout=20000, polling=3000)
-        page.evaluate("navigator.serviceWorker.ready")
+        page.evaluate("navigator.serviceWorker.ready.then(() => true)")
+        page.wait_for_timeout(1500)  # let the install step finish precaching
+        page.reload(wait_until="networkidle")
+        check("service worker controls the page", page.evaluate("!!navigator.serviceWorker.controller"))
+        cached = page.evaluate("caches.keys().then(ks => Promise.all(ks.map(k => caches.open(k).then(c => c.keys())))).then(a => a.flat().map(r => r.url))")
+        check("service worker cached the .wasm engine", any(u.endswith("psc_engine.wasm") for u in cached), "%d cached URLs" % len(cached))
         ctx.set_offline(True)
         page.reload(wait_until="load")
         page.wait_for_function("window.psc && window.psc.version", timeout=15000)

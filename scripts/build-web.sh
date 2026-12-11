@@ -7,4 +7,5 @@ test -f web/engine/psc_engine.wasm || { echo "missing web/engine/psc_engine.wasm
 rm -rf dist && mkdir -p dist
 cp -r web/. dist/
 node scripts/finalize-sw.mjs dist
+node --check dist/sw.js && node --check dist/app.js
 du -ab dist | sort -k2
