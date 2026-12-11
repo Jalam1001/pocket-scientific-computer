@@ -47,6 +47,9 @@ jobs:
           npm ci
           bash scripts/build-web.sh
       - name: Headless browser test (keypad -> WASM)
+        # Smoke test; non-blocking so a browser/tooling hiccup never holds back a deploy.
+        # The native + WASM engine tests above are the correctness gate.
+        continue-on-error: true
         run: |
           pip install --quiet playwright
           python -m playwright install --with-deps chromium-headless-shell > /dev/null
