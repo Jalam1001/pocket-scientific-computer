@@ -1,0 +1,9 @@
+{
+  "appId": "io.github.jalam1001.psc",
+  "appName": "Pocket Scientific Computer",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  }
+}

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+build/
+web/engine/
+*.keystore
+*.jks
+keystore.properties
+.DS_Store

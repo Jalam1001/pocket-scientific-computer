@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="description" content="Pocket Scientific Computer - an offline calculator whose maths runs in a C engine compiled to WebAssembly.">
+  <title>Pocket Scientific Computer</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">&#8721;</span>
+        <span class="title">Pocket Scientific Computer</span>
+        <span class="ver">v0.1</span>
+      </div>
+      <div class="actions">
+        <button class="ghost" id="installBtn" hidden>Install</button>
+        <button class="ghost" id="historyToggle" aria-controls="history" aria-expanded="false">History</button>
+      </div>
+    </header>
+
+    <aside class="history" id="history" aria-label="Calculation history">
+      <div class="history-head">
+        <h2>History</h2>
+        <button class="ghost small" id="historyClear">Clear history</button>
+      </div>
+      <ol class="history-list" id="historyList"></ol>
+      <p class="history-empty" id="historyEmpty">No calculations yet.</p>
+    </aside>
+
+    <main class="calc">
+      <section class="display" aria-live="polite">
+        <div class="expr" id="expr" data-testid="expr"></div>
+        <div class="result" id="result" data-testid="result">0</div>
+      </section>
+
+      <section class="keys" id="keys" aria-label="Keypad">
+        <button class="k fn" data-key="clear" aria-label="Clear">C</button>
+        <button class="k fn" data-key="(">(</button>
+        <button class="k fn" data-key=")">)</button>
+        <button class="k op" data-key="÷" aria-label="divide">&divide;</button>
+
+        <button class="k" data-key="7">7</button>
+        <button class="k" data-key="8">8</button>
+        <button class="k" data-key="9">9</button>
+        <button class="k op" data-key="×" aria-label="multiply">&times;</button>
+
+        <button class="k" data-key="4">4</button>
+        <button class="k" data-key="5">5</button>
+        <button class="k" data-key="6">6</button>
+        <button class="k op" data-key="−" aria-label="minus">&minus;</button>
+
+        <button class="k" data-key="1">1</button>
+        <button class="k" data-key="2">2</button>
+        <button class="k" data-key="3">3</button>
+        <button class="k op" data-key="+" aria-label="plus">+</button>
+
+        <button class="k fn" data-key="back" aria-label="Backspace">&#9003;</button>
+        <button class="k" data-key="0">0</button>
+        <button class="k" data-key=".">.</button>
+        <button class="k eq" data-key="=" aria-label="equals">=</button>
+      </section>
+    </main>
+
+    <footer class="status" id="status">Loading engine&hellip;</footer>
+  </div>
+  <script type="module" src="app.js"><\/script>
+</body>
+</html>

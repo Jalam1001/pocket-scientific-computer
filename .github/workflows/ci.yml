@@ -1,0 +1,175 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  EMSDK_VERSION: "7.0.5"
+  NODE_VERSION: "22"
+
+jobs:
+  engine-and-web:
+    name: Engine tests, WASM build, web/PWA build, browser test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Native C engine tests
+        run: bash scripts/test-native.sh
+      - name: Cache emsdk
+        uses: actions/cache@v4
+        with:
+          path: ~/emsdk
+          key: emsdk-${{ env.EMSDK_VERSION }}
+      - name: Install Emscripten
+        run: |
+          [ -d ~/emsdk ] || git clone --depth 1 https://github.com/emscripten-core/emsdk.git ~/emsdk
+          cd ~/emsdk && ./emsdk install $EMSDK_VERSION && ./emsdk activate $EMSDK_VERSION
+      - name: Build WebAssembly engine
+        run: |
+          source ~/emsdk/emsdk_env.sh
+          emcc --version | head -1
+          bash scripts/build-wasm.sh
+      - name: WASM engine tests (same cases as native)
+        run: node tests/test_wasm.mjs
+      - name: Build web app / PWA
+        run: |
+          npm ci
+          bash scripts/build-web.sh
+      - name: Headless browser test (keypad -> WASM)
+        run: |
+          pip install --quiet playwright
+          python -m playwright install --with-deps chromium-headless-shell > /dev/null
+          (cd dist && python -m http.server 8000 > /dev/null 2>&1 &)
+          sleep 1
+          python tests/e2e_browser.py http://localhost:8000/
+      - name: Package WASM module
+        run: |
+          mkdir -p release
+          cp web/engine/psc_engine.wasm web/engine/psc_engine.mjs release/
+          mkdir -p wasmpkg/psc-engine-wasm-v0.1.0
+          cp web/engine/psc_engine.wasm web/engine/psc_engine.mjs engine/include/psc_engine.h docs/WASM-MODULE.md wasmpkg/psc-engine-wasm-v0.1.0/
+          (cd wasmpkg && zip -r ../release/psc-engine-wasm-v0.1.0.zip psc-engine-wasm-v0.1.0)
+          (cd dist && zip -r ../release/psc-website-v0.1.0.zip .)
+          ls -l release web/engine
+          echo "### Artifact sizes" >> $GITHUB_STEP_SUMMARY
+          echo '| file | bytes |' >> $GITHUB_STEP_SUMMARY
+          echo '|---|---|' >> $GITHUB_STEP_SUMMARY
+          for f in release/*; do echo "| $(basename $f) | $(stat -c %s $f) |" >> $GITHUB_STEP_SUMMARY; done
+          echo "| total site (dist/) | $(du -sb dist | cut -f1) |" >> $GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wasm-release
+          path: release
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy-pages:
+    name: Deploy to GitHub Pages
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: engine-and-web
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  android:
+    name: Android APK (Capacitor)
+    needs: engine-and-web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: dist
+      - name: Copy web assets into the Android project
+        run: |
+          npm ci
+          npx cap sync android
+      - name: Build signed release APK
+        env:
+          KS_B64: ${{ secrets.PSC_KEYSTORE_BASE64 }}
+          PSC_KEYSTORE_PASSWORD: ${{ secrets.PSC_KEYSTORE_PASSWORD }}
+          PSC_KEY_ALIAS: ${{ secrets.PSC_KEY_ALIAS }}
+          PSC_KEY_PASSWORD: ${{ secrets.PSC_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > $RUNNER_TEMP/psc-release.jks
+            export PSC_KEYSTORE_FILE=$RUNNER_TEMP/psc-release.jks
+            echo "Signing with release keystore"
+          else
+            echo "::warning::No keystore secret - APK signed with the debug key"
+          fi
+          cd android && ./gradlew --no-daemon assembleRelease
+          mkdir -p ../apk && cp app/build/outputs/apk/release/app-release.apk ../apk/PocketScientificComputer-v0.1.0.apk
+          rm -f $RUNNER_TEMP/psc-release.jks
+      - name: Verify APK (signature, manifest, bundled web assets)
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          APK=apk/PocketScientificComputer-v0.1.0.apk
+          $BT/apksigner verify --verbose --print-certs $APK | head -12
+          $BT/aapt dump badging $APK | grep -E "package:|sdkVersion|targetSdk|application-label:|uses-permission"
+          unzip -l $APK | grep -E "assets/public/(index.html|app.js|engine/psc_engine.wasm|engine/psc_engine.mjs)"
+          test $(unzip -l $APK | grep -cE "assets/public/engine/psc_engine.(wasm|mjs)") -eq 2
+          ls -l $APK
+          echo "| PocketScientificComputer-v0.1.0.apk | $(stat -c %s $APK) |" >> $GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: apk
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [engine-and-web, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: wasm-release
+          path: out-release
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: out-release
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l out-release
+          (cd out-release && sha256sum * > SHA256SUMS.txt)
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 && gh release upload "$GITHUB_REF_NAME" out-release/* --clobber || \
+          gh release create "$GITHUB_REF_NAME" out-release/* --title "Pocket Scientific Computer $GITHUB_REF_NAME" --notes-file docs/RELEASE-NOTES-v0.1.0.md
