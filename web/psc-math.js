@@ -5,7 +5,7 @@
 // engine, and math input is never executed as JavaScript. Schema: psc-ast/1
 // (web/psc-ast-1.schema.json, docs/AST.md).
 
-export const AST_VERSION = "psc-ast/4";
+export const AST_VERSION = "psc-ast/5";
 export class MathError extends Error {
   constructor(message, pos = 0, kind = "syntax") { super(message); this.pos = pos; this.kind = kind; }
 }
@@ -611,13 +611,16 @@ export const ADV_FUNCS = new Set(["gamma", "beta", "erf", "erfc", "zeta", "besse
   // v0.6.1 linear algebra, differential equations, transforms, signals
   "det", "inv", "rank", "trace", "transpose", "ctranspose", "eig", "eigvals", "lu", "qr", "chol", "svd", "expm", "pinv", "cond", "norm", "mmul", "madd", "msub", "mpow", "linsolve", "lstsq", "dot", "cross", "eye",
   "odesolve", "dsolve", "bvp", "heat", "wave", "laplace2d", "laplace", "invlaplace", "fourier", "ifourier", "fourierseries",
-  "fft", "ifft", "dft", "spectrum", "convolve", "xcorr", "filter", "fir", "butter2", "freqz"]);
+  "fft", "ifft", "dft", "spectrum", "convolve", "xcorr", "filter", "fir", "butter2", "freqz",
+  // v0.6.2 numerical methods, optimization, statistics, visualization grids
+  "fzero", "proots", "nsolve", "quadn", "interp", "spline", "fminbnd", "minimize", "cminimize", "linprog", "nlfit", "regress", "describe", "corr", "pdf", "cdf", "icdf", "ci",
+  "ztest", "ttest", "ttest2", "pairedt", "chi2gof", "chi2ind", "ftest", "rng", "mcpi", "mcint", "surface", "contour", "vfield"]);
 const ADV_RE = new RegExp("(^|[^A-Za-z_\\d.])(" + [...ADV_FUNCS].join("|") + ")\\s*\\(");
 const texEsc = (s) => s.replace(/[\\{}_^#&%$~]/g, (c) => ({ "\\": "\\backslash ", "{": "\\{", "}": "\\}", "_": "\\_", "^": "\\hat{}", "#": "\\#", "&": "\\&", "%": "\\%", "$": "\\$", "~": "\\sim " })[c]);
 function advText(src) { return ADV_RE.test(src) || /\[/.test(src); }
 
 // ---------------- v0.5: computer algebra commands (parsed here, computed in C/WASM) ----------------
-export const AST_COMPAT = ["psc-ast/1", "psc-ast/2", "psc-ast/3", "psc-ast/4"];
+export const AST_COMPAT = ["psc-ast/1", "psc-ast/2", "psc-ast/3", "psc-ast/4", "psc-ast/5"];
 const CAS_CMDS = new Set(["diff", "integrate", "int", "nintegrate", "limit", "lim", "taylor", "series", "solve", "sum", "prod"]);
 const CAS_TYPES = new Set(["deriv", "integral", "limit", "series", "solve", "sum", "prod"]);
 function splitTop(s, sep) {

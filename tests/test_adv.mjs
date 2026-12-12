@@ -94,7 +94,7 @@ for (const [tex, want] of [["\\int x^2 e^{3x}\\,dx", "e^(3*x)*(x^2/3-2*x/9+2/27)
   ["\\int_0^\\infty \\frac{x^3}{e^x-1}\\,dx", "pi^4/15"], ["\\Gamma\\left(\\frac{1}{2}\\right)", "sqrt(pi)"], ["\\int_0^1\\int_0^x xy\\,dy\\,dx", "1/8"],
   ["\\lim_{x\\to 0^{+}}\\frac{1}{x}", "inf"], ["\\lim_{x\\to 0^{-}}\\frac{1}{x}", "-inf"], ["\\sum_{k=1}^{\\infty}\\frac{1}{k^2}", "pi^2/6"], ["\\operatorname{factor}\\left(x^2-1\\right)", "(x-1)*(x+1)"]]) {
   const d = parseLatex(tex), r = computeAst(E, d);
-  check("latex", r.ok && r.text === want && d.schema === "psc-ast/4", tex + " -> " + J(r));
+  check("latex", r.ok && r.text === want && d.schema === "psc-ast/5", tex + " -> " + J(r));
 }
 // errors are explicit, never fabricated
 for (const cmd of ["sum(1/k, k, 1, inf)", "invmod(6, 9)", "invmod(2, 4)", "factorial(-1)", "integrate(e^(x^2), x)"]) {

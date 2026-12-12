@@ -99,3 +99,8 @@ Request {op, fn, args}. args are JSON values: numbers, nested arrays for vectors
 - signal: fft(x) ifft(X) dft(x) spectrum(expr, t, fs, N) convolve(a, b) xcorr(a, b) filter(b, a, x) fir(taps, fc, fs[, highpass]) butter2(fc, fs) freqz(b, a, n, fs)
 Responses: {ok, op, exact (text), latex, numeric, method, errorEstimate (residual / max error / drift), note, data}. data holds the numbers for plots and CSV: matrices (matrix, values, vectors, s, U, V, P, L, R, Q as nested arrays; complex entries as [re, im]); ODE/BVP {x, ys, labels, exact?}; PDE {x, snaps:[{t, u}]} or {n, z} grids; FFT lists {re, im}; spectra {x, ys, peaks, time}. Errors: {ok: false, status: error|unsupported|divergent, detail}. Nothing is ever fabricated.
 Example: {"op":"linalg","fn":"eig","args":[[[2,-1,0],[-1,2,-1],[0,-1,2]]]}.
+
+## v0.6.2 ops: numerics, optimize, stats, visual
+Request \`{op: "numerics"|"optimize"|"stats"|"visual", fn, args}\`. The function list for each op is in \`TOOLS[].functions\`, which \`{op:"schema"}\` returns.
+Example: \`{op:"optimize", fn:"linprog", args:[[3,5],[[1,0],[0,2],[3,2]],[4,12,18],"max"]}\` returns \`data.fopt = 36\`, \`data.xopt = [2, 6]\`.
+Failures return \`ok:false\`, where \`status\` is \`error\` (bad input), \`unsupported\`, or \`divergent\` (nonconvergence, infeasible, unbounded or unstable), together with \`detail\`.

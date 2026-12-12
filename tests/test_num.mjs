@@ -63,7 +63,7 @@ for (const cmd of ["inv([[1,2],[2,4]])", "chol([[1,2],[2,1]])", "invlaplace(s^2/
 { const r = run("odesolve(-1000*(y-cos(t)),y,t,0,0,1,euler,0.01)"); check("errors", r.ok && /instability/.test(r.note), "explicit Euler on a stiff problem is flagged " + J(r)); }
 // LaTeX and AST
 for (const [tex, want] of [["\\mathcal{L}\\left\\{e^{-2t}\\sin(3t)\\right\\}", "3/((s+2)^2+9)"], ["\\mathcal{L}^{-1}\\left\\{\\frac{3}{(s+2)^2+9}\\right\\}", "e^(-2*t)*sin(3*t)"], ["\\det\\begin{bmatrix}1&2\\\\3&4\\end{bmatrix}", "-2"], ["\\operatorname{trace}\\left(\\begin{bmatrix}1&2\\\\3&4\\end{bmatrix}\\right)", "5"]]) {
-  const d = parseLatex(tex), r = computeAst(E, d); check("latex", r.ok && r.text === want && d.schema === "psc-ast/4", tex + " -> " + J(r)); }
+  const d = parseLatex(tex), r = computeAst(E, d); check("latex", r.ok && r.text === want && d.schema === "psc-ast/5", tex + " -> " + J(r)); }
 check("latex", parseExpr(E, "eig([[1,2],[2,1]])").root.fn === "eig", "cas node fn");
 // API + TOOLS
 { const r = api({ op: "linalg", fn: "eig", args: [[[2, -1, 0], [-1, 2, -1], [0, -1, 2]]] }); check("api", r.ok && r.data.values.length === 3, "api linalg " + J(r));
@@ -71,7 +71,7 @@ check("latex", parseExpr(E, "eig([[1,2],[2,1]])").root.fn === "eig", "cas node f
   const r3 = api({ op: "transform", fn: "laplace", args: ["e^(-2*t)*sin(3*t)", "t", "s"] }); check("api", r3.ok && r3.exact === "3/((s+2)^2+9)", "api transform " + J(r3));
   const r4 = api({ op: "signal", fn: "fft", args: [[1, 0, 0, 0]] }); check("api", r4.ok && r4.exact === "[1, 1, 1, 1]", "api signal " + J(r4));
   const r5 = api({ op: "linalg", fn: "nope", args: [] }); check("api", !r5.ok, "api rejects unknown fn");
-  const sch = api({ op: "schema" }); check("api", sch.version === "psc-ast/4" && ["linalg", "ode", "transform", "signal"].every((n) => sch.tools.some((t) => t.name === n && t.functions)), "TOOLS lists the new ops");
+  const sch = api({ op: "schema" }); check("api", sch.version === "psc-ast/5" && ["linalg", "ode", "transform", "signal"].every((n) => sch.tools.some((t) => t.name === n && t.functions)), "TOOLS lists the new ops");
   check("api", TOOLS.length >= 8, "TOOLS"); }
 // UI helpers (text reshaping only)
 check("ui", matText("1 2; 3 4") === "[[1,2],[3,4]]" && odeSystem("x'' = -0.4*x' - 4*x").rhs.join("|") === "xd|(-0.4*xd - 4*x)", "matText / odeSystem");

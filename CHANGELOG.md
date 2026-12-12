@@ -1,4 +1,4 @@
-# Changelog
+## 0.6.2\n- Part 3: numerical methods, optimization, probability & statistics, advanced visualization; 12 workspace tabs covering the 11 areas; psc-ast/5. See docs/RELEASE-NOTES-v0.6.2.md.\n\n# Changelog
 
 ## 0.6.1 (2026-12-12) - Part 2: Linear Algebra, Differential Equations and Integral Transforms (pre-release; 0.5.0 stays stable)
 - WORK workspaces (Linear Algebra, Differential Equations, Transforms, Signals) with structured input, examples, KaTeX results, plots, CSV export, Web Worker + CANCEL.

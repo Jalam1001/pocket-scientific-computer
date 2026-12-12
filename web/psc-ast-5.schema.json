@@ -1,0 +1,617 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "psc-ast-5.schema.json",
+ "title": "Pocket Scientific Computer math AST",
+ "version": "psc-ast/5",
+ "type": "object",
+ "required": [
+  "schema",
+  "root"
+ ],
+ "properties": {
+  "schema": {
+   "enum": [
+    "psc-ast/5",
+    "psc-ast/3",
+    "psc-ast/2",
+    "psc-ast/1"
+   ]
+  },
+  "source": {
+   "type": "object",
+   "properties": {
+    "format": {
+     "enum": [
+      "latex",
+      "expr",
+      "ocr",
+      "llm"
+     ]
+    },
+    "text": {
+     "type": "string"
+    }
+   }
+  },
+  "root": {
+   "$ref": "#/$defs/node"
+  }
+ },
+ "$defs": {
+  "node": {
+   "oneOf": [
+    {
+     "$ref": "#/$defs/num"
+    },
+    {
+     "$ref": "#/$defs/const"
+    },
+    {
+     "$ref": "#/$defs/var"
+    },
+    {
+     "$ref": "#/$defs/ans"
+    },
+    {
+     "$ref": "#/$defs/neg"
+    },
+    {
+     "$ref": "#/$defs/bin"
+    },
+    {
+     "$ref": "#/$defs/call"
+    },
+    {
+     "$ref": "#/$defs/eq"
+    },
+    {
+     "$ref": "#/$defs/def"
+    },
+    {
+     "$ref": "#/$defs/rel"
+    },
+    {
+     "$ref": "#/$defs/system"
+    },
+    {
+     "$ref": "#/$defs/piecewise"
+    },
+    {
+     "$ref": "#/$defs/vector"
+    },
+    {
+     "$ref": "#/$defs/matrix"
+    },
+    {
+     "$ref": "#/$defs/sum"
+    },
+    {
+     "$ref": "#/$defs/prod"
+    },
+    {
+     "$ref": "#/$defs/integral"
+    },
+    {
+     "$ref": "#/$defs/deriv"
+    },
+    {
+     "$ref": "#/$defs/limit"
+    },
+    {
+     "$ref": "#/$defs/series"
+    },
+    {
+     "$ref": "#/$defs/solve"
+    },
+    {
+     "$ref": "#/$defs/cas"
+    }
+   ]
+  },
+  "nodes": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/node"
+   }
+  },
+  "num": {
+   "type": "object",
+   "required": [
+    "type",
+    "value"
+   ],
+   "properties": {
+    "type": {
+     "const": "num"
+    },
+    "value": {
+     "type": "number"
+    }
+   }
+  },
+  "const": {
+   "type": "object",
+   "required": [
+    "type",
+    "name"
+   ],
+   "properties": {
+    "type": {
+     "const": "const"
+    },
+    "name": {
+     "enum": [
+      "pi",
+      "e",
+      "i",
+      "inf"
+     ]
+    }
+   }
+  },
+  "var": {
+   "type": "object",
+   "required": [
+    "type",
+    "name"
+   ],
+   "properties": {
+    "type": {
+     "const": "var"
+    },
+    "name": {
+     "type": "string",
+     "pattern": "^[A-Za-z][A-Za-z0-9]*$"
+    },
+    "index": {
+     "$ref": "#/$defs/node"
+    },
+    "vec": {
+     "type": "boolean"
+    }
+   }
+  },
+  "ans": {
+   "type": "object",
+   "required": [
+    "type"
+   ],
+   "properties": {
+    "type": {
+     "const": "ans"
+    }
+   }
+  },
+  "neg": {
+   "type": "object",
+   "required": [
+    "type",
+    "arg"
+   ],
+   "properties": {
+    "type": {
+     "const": "neg"
+    },
+    "arg": {
+     "$ref": "#/$defs/node"
+    }
+   }
+  },
+  "bin": {
+   "type": "object",
+   "required": [
+    "type",
+    "op",
+    "left",
+    "right"
+   ],
+   "properties": {
+    "type": {
+     "const": "bin"
+    },
+    "op": {
+     "enum": [
+      "+",
+      "-",
+      "*",
+      "/",
+      "^",
+      "pm"
+     ]
+    },
+    "left": {
+     "$ref": "#/$defs/node"
+    },
+    "right": {
+     "$ref": "#/$defs/node"
+    }
+   }
+  },
+  "call": {
+   "type": "object",
+   "required": [
+    "type",
+    "name",
+    "args"
+   ],
+   "properties": {
+    "type": {
+     "const": "call"
+    },
+    "name": {
+     "type": "string",
+     "pattern": "^[A-Za-z][A-Za-z0-9]*$"
+    },
+    "args": {
+     "$ref": "#/$defs/nodes"
+    }
+   }
+  },
+  "eq": {
+   "type": "object",
+   "required": [
+    "type",
+    "left",
+    "right"
+   ],
+   "properties": {
+    "type": {
+     "const": "eq"
+    },
+    "left": {
+     "$ref": "#/$defs/node"
+    },
+    "right": {
+     "$ref": "#/$defs/node"
+    }
+   }
+  },
+  "def": {
+   "type": "object",
+   "required": [
+    "type",
+    "name",
+    "params",
+    "body"
+   ],
+   "properties": {
+    "type": {
+     "const": "def"
+    },
+    "name": {
+     "type": "string"
+    },
+    "params": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "body": {
+     "$ref": "#/$defs/node"
+    }
+   }
+  },
+  "rel": {
+   "type": "object",
+   "required": [
+    "type",
+    "op",
+    "left",
+    "right"
+   ],
+   "properties": {
+    "type": {
+     "const": "rel"
+    },
+    "op": {
+     "enum": [
+      "<",
+      ">",
+      "<=",
+      ">=",
+      "!="
+     ]
+    },
+    "left": {
+     "$ref": "#/$defs/node"
+    },
+    "right": {
+     "$ref": "#/$defs/node"
+    }
+   }
+  },
+  "system": {
+   "type": "object",
+   "required": [
+    "type",
+    "items"
+   ],
+   "properties": {
+    "type": {
+     "const": "system"
+    },
+    "items": {
+     "$ref": "#/$defs/nodes"
+    }
+   }
+  },
+  "piecewise": {
+   "type": "object",
+   "required": [
+    "type",
+    "pieces"
+   ],
+   "properties": {
+    "type": {
+     "const": "piecewise"
+    },
+    "pieces": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "value": {
+        "$ref": "#/$defs/node"
+       },
+       "cond": {
+        "$ref": "#/$defs/node"
+       }
+      }
+     }
+    }
+   }
+  },
+  "vector": {
+   "type": "object",
+   "required": [
+    "type",
+    "items"
+   ],
+   "properties": {
+    "type": {
+     "const": "vector"
+    },
+    "items": {
+     "$ref": "#/$defs/nodes"
+    }
+   }
+  },
+  "matrix": {
+   "type": "object",
+   "required": [
+    "type",
+    "rows"
+   ],
+   "properties": {
+    "type": {
+     "const": "matrix"
+    },
+    "rows": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/nodes"
+     }
+    },
+    "delim": {
+     "enum": [
+      "matrix",
+      "pmatrix",
+      "bmatrix",
+      "vmatrix",
+      "Bmatrix",
+      "array"
+     ]
+    }
+   }
+  },
+  "sum": {
+   "type": "object",
+   "required": [
+    "type",
+    "var",
+    "from",
+    "to",
+    "body"
+   ],
+   "properties": {
+    "type": {
+     "const": "sum"
+    },
+    "var": {
+     "type": "string"
+    },
+    "from": {
+     "$ref": "#/$defs/node"
+    },
+    "to": {
+     "$ref": "#/$defs/node"
+    },
+    "body": {
+     "$ref": "#/$defs/node"
+    }
+   }
+  },
+  "prod": {
+   "type": "object",
+   "required": [
+    "type",
+    "var",
+    "from",
+    "to",
+    "body"
+   ],
+   "properties": {
+    "type": {
+     "const": "prod"
+    },
+    "var": {
+     "type": "string"
+    },
+    "from": {
+     "$ref": "#/$defs/node"
+    },
+    "to": {
+     "$ref": "#/$defs/node"
+    },
+    "body": {
+     "$ref": "#/$defs/node"
+    }
+   }
+  },
+  "integral": {
+   "type": "object",
+   "required": [
+    "type",
+    "var",
+    "body"
+   ],
+   "properties": {
+    "type": {
+     "const": "integral"
+    },
+    "var": {
+     "type": "string"
+    },
+    "from": {
+     "$ref": "#/$defs/node"
+    },
+    "to": {
+     "$ref": "#/$defs/node"
+    },
+    "body": {
+     "$ref": "#/$defs/node"
+    },
+    "numeric": {
+     "type": "boolean",
+     "description": "force numerical integration (nintegrate)"
+    }
+   }
+  },
+  "deriv": {
+   "type": "object",
+   "required": [
+    "type",
+    "order",
+    "var",
+    "body"
+   ],
+   "properties": {
+    "type": {
+     "const": "deriv"
+    },
+    "order": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "var": {
+     "type": "string"
+    },
+    "body": {
+     "$ref": "#/$defs/node"
+    },
+    "partial": {
+     "type": "boolean"
+    }
+   }
+  },
+  "limit": {
+   "type": "object",
+   "required": [
+    "type",
+    "var",
+    "to",
+    "body"
+   ],
+   "properties": {
+    "type": {
+     "const": "limit"
+    },
+    "var": {
+     "type": "string"
+    },
+    "to": {
+     "$ref": "#/$defs/node"
+    },
+    "body": {
+     "$ref": "#/$defs/node"
+    },
+    "dir": {
+     "enum": [
+      -1,
+      1
+     ],
+     "description": "one-sided limit: 1 from the right, -1 from the left"
+    }
+   }
+  },
+  "series": {
+   "type": "object",
+   "required": [
+    "type",
+    "var",
+    "at",
+    "order",
+    "body"
+   ],
+   "properties": {
+    "type": {
+     "const": "series"
+    },
+    "var": {
+     "type": "string"
+    },
+    "at": {
+     "$ref": "#/$defs/node"
+    },
+    "order": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 20
+    },
+    "body": {
+     "$ref": "#/$defs/node"
+    }
+   }
+  },
+  "solve": {
+   "type": "object",
+   "required": [
+    "type",
+    "var",
+    "eq"
+   ],
+   "properties": {
+    "type": {
+     "const": "solve"
+    },
+    "var": {
+     "type": "string"
+    },
+    "eq": {
+     "$ref": "#/$defs/eq"
+    }
+   }
+  },
+  "cas": {
+   "type": "object",
+   "required": [
+    "type",
+    "text"
+   ],
+   "properties": {
+    "type": {
+     "const": "cas"
+    },
+    "text": {
+     "type": "string",
+     "description": "computational-syntax command executed by the C/WASM engine (psc_cas)"
+    },
+    "fn": {
+     "type": "string",
+     "description": "v0.6.1: head function name (e.g. eig, odesolve, laplace, fft), when the command is a single call"
+    }
+   }
+  }
+ }
+}

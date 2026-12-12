@@ -17,6 +17,14 @@ export const TOOLS = [
     functions: { laplace: "laplace(f, t, s)", invlaplace: "invlaplace(F, s, t)", fourier: "fourier(f, t, w)", ifourier: "ifourier(F, w, t)", fourierseries: "fourierseries(f, x, L, n)" } },
   { name: "signal", description: "Signal processing. {op:'signal', fn, args}. fft/ifft/dft of lists (any length; Bluestein for non powers of two), spectrum(x(t), t, fs, N) with peak list, convolve, xcorr, filter(b, a, x), fir(taps, fc, fs[, highpass]), butter2(fc, fs), freqz(b, a, n, fs).",
     functions: { fft: "fft(x)", ifft: "ifft(X)", dft: "dft(x)", spectrum: "spectrum(expr, t, fs, N)", convolve: "convolve(a, b)", xcorr: "xcorr(a, b)", filter: "filter(b, a, x)", fir: "fir(taps, fc, fs[, highpass])", butter2: "butter2(fc, fs)", freqz: "freqz(b, a, n, fs)" } },
+  { name: "numerics", description: "Root finding, nonlinear systems, quadrature, interpolation and splines. Every result reports residual / error estimate, iterations and convergence status; nonconvergence is an explicit error.", input: { fn: "string", args: "array" },
+    functions: { fzero: "fzero(f, x, bisect|newton|secant|brent, a[, b][, tol, maxit])", proots: "proots([a_n, ..., a_0])", nsolve: "nsolve([f1, ...], [x1, ...], [x01, ...][, tol, maxit])", quadn: "quadn(f, x, a, b, gk|tanhsinh|simpson[, tol | n])", interp: "interp([xs], [ys][, x0])", spline: "spline([xs], [ys], natural|clamped|notaknot[, s0, sn][, x0])" } },
+  { name: "optimize", description: "Optimization: 1-D (golden/brent), unconstrained (gd, newton, bfgs, nm), constrained (augmented Lagrangian), linear programming (two-phase simplex; infeasible/unbounded reported), nonlinear least squares (nlfit, Levenberg-Marquardt).", input: { fn: "string", args: "array" },
+    functions: { fminbnd: "fminbnd(f, x, a, b, golden|brent[, tol])", minimize: "minimize(f, [x, y], [x0, y0], gd|newton|bfgs|nm[, tol, maxit])", cminimize: "cminimize(f, [x, y], [x0, y0], [h1 (=0), ...] or [], [g1 (<=0), ...] or [][, tol])", linprog: "linprog(c, A, b[, Aeq, beq][, min|max])  (A x <= b, x >= 0)", nlfit: "nlfit(model, x, [p1, ...], [p01, ...], [xs], [ys][, maxit])" } },
+  { name: "stats", description: "Probability and statistics: descriptive statistics, distributions (normal, binomial, poisson, exponential, uniform, t, chi2, F) pdf/cdf/icdf, confidence intervals, z/t/paired/Welch/pooled t, chi-square, F tests, linear/multiple regression with SE and p-values, seeded xoshiro256** RNG and Monte Carlo.", input: { fn: "string", args: "array" },
+    functions: { describe: "describe([data])", corr: "corr([x], [y])", pdf: "pdf(dist, x, params...)", cdf: "cdf(dist, x, params...)", icdf: "icdf(dist, p, params...)", ci: "ci([data], level[, sigma])", ztest: "ztest([data], mu0, sigma[, two|left|right])", ttest: "ttest([data], mu0[, tail])", ttest2: "ttest2([x], [y][, welch|pooled][, tail])", pairedt: "pairedt([x], [y][, tail])", chi2gof: "chi2gof([observed][, [expected]])", chi2ind: "chi2ind([[table]])", ftest: "ftest([x], [y][, tail])", regress: "regress([x] | [[x1], [x2], ...], [y])", rng: "rng(n, seed[, uniform|normal|exponential|poisson, p1, p2])", mcpi: "mcpi(n, seed)", mcint: "mcint(f, x, a, b, n, seed)" } },
+  { name: "visual", description: "Visualization data computed in C: 3-D surface grids, contour grids (12 levels), vector fields and phase portraits (RK4 trajectories). The UI renders them; data is returned for any renderer.", input: { fn: "string", args: "array" },
+    functions: { surface: "surface(f, x, x0, x1, y, y0, y1[, n<=100])", contour: "contour(f, x, x0, x1, y, y0, y1[, n<=100])", vfield: "vfield(P, Q, x, x0, x1, y, y0, y1[, n<=40][, [[x0, y0], ...], T])" } },
   { name: "parse|convert|render|schema|plot|analyze|sample|autoscale|evaluate|info", description: "Parsing, conversion, graphing and calculator operations (see docs/API.md)" },
 ];
 export function createApi(engine) {
@@ -104,9 +112,9 @@ export function createApi(engine) {
       if (to === "latex") out.latex = toLatex(d.root); else if (to === "expr") out.expr = toExpr(d.root); else out.ast = d;
       return out;
     },
-    schema: () => ({ ok: true, version: AST_VERSION, nodeTypes: NODE_TYPES, url: "psc-ast-4.schema.json", tools: TOOLS }),
+    schema: () => ({ ok: true, version: AST_VERSION, nodeTypes: NODE_TYPES, url: "psc-ast-5.schema.json", tools: TOOLS }),
     cas: (req) => engine.cas(String(req.text)),
-    linalg: (req) => fnOp("linalg", req), ode: (req) => fnOp("ode", req), transform: (req) => fnOp("transform", req), signal: (req) => fnOp("signal", req),
+    linalg: (req) => fnOp("linalg", req), ode: (req) => fnOp("ode", req), transform: (req) => fnOp("transform", req), signal: (req) => fnOp("signal", req), numerics: (req) => fnOp("numerics", req), optimize: (req) => fnOp("optimize", req), stats: (req) => fnOp("stats", req), visual: (req) => fnOp("visual", req),
     diff: (req) => casOp(req, (b, v) => ({ type: "deriv", order: req.order || 1, var: v, body: b, ...(req.partial ? { partial: true } : {}) })),
     integrate: (req) => casOp(req, (b, v) => ({ type: "integral", var: v, body: b, ...(req.from !== undefined ? { from: bnd(req.from), to: bnd(req.to) } : {}) })),
     nintegrate: (req) => casOp(req, (b, v) => ({ type: "integral", var: v, body: b, from: bnd(req.from), to: bnd(req.to), numeric: true })),

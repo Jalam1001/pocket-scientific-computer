@@ -269,8 +269,10 @@ static N *signal_(const char *nm, N **a, int n) {
   dput("}");
   return mkstr("sig");
 }
+static N *call_num2(const char *nm, N **a, int n);
 static N *call_num(const char *nm, N **a, int n) {
-  N *r = linalg(nm, a, n); if (r) return r;
+  N *r = call_num2(nm, a, n); if (r) return r;
+  r = linalg(nm, a, n); if (r) return r;
   r = signal_(nm, a, n); if (r) return r;
   if (!strcmp(nm, "odesolve")) return odesolve(a, n);
   if (!strcmp(nm, "dsolve")) return dsolve_(a, n);

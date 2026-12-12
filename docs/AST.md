@@ -89,3 +89,4 @@ psc-ast/2 is a strict superset of psc-ast/1, and version-1 documents are still a
 - cas nodes may carry fn, the head function name (for example eig, odesolve, laplace, fft), when the command is a single call. The v0.6.1 functions are all represented as cas nodes; their arguments stay in computational syntax.
 - LaTeX \mathcal{L}\left\{f\right\} becomes laplace(f, t, s) and \mathcal{L}^{-1}\left\{F\right\} becomes invlaplace(F, s, t).
 - Schema: web/psc-ast-4.schema.json. psc-ast/1, /2 and /3 documents are still accepted.
+\n## psc-ast/5 (v0.6.2)\nSame node types as psc-ast/4. The new engine functions appear as \`cas\` nodes (\`fn\` = fzero, minimize, regress, surface, ...). Schema: web/psc-ast-5.schema.json. psc-ast/1–4 documents are still accepted.\n

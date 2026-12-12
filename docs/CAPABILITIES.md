@@ -125,3 +125,35 @@ All of these are computed in C (engine/src/num_la.inc, num_de.inc, num_tr.inc, c
 
 The WASM engine grew from 286,684 B to 435,567 B. Initial memory is 16 MB (it was 8 MB) for the matrix, PDE-grid and FFT work buffers. All results are checked against NumPy 2.5 / SciPy 1.18 / SymPy 1.14 / mpmath 1.3 at test time only (tests/oracle_num.py).
 
+
+## v0.6.2 — Part 3: numerical methods, optimization, statistics, visualization
+
+| Area | Capability | Method (C engine) | Verified |
+|---|---|---|---|
+| Roots | fzero: bisect / newton / secant / brent; history, residual, observed order | classical; symbolic f' for Newton | cos x = x → 0.739085133215161 (all four; mpmath) |
+| Polynomial roots | proots | Durand–Kerner + Newton polish (reused) | x³−6x²+11x−6 |
+| Nonlinear systems | nsolve (≤ 8 unknowns) | damped Newton, symbolic Jacobian | x²+y²=5, xy=2 → (2, 1), residual 0 (SymPy) |
+| Quadrature | quadn gk / tanhsinh / simpson | GK 7/15 (shared with integrate), double-exponential, Simpson + Richardson | ∫1/√x = 2 (err 3e-15) |
+| Interpolation | interp (≤ 30 nodes), spline natural / clamped / not-a-knot (≤ 200 knots) | Newton divided differences; moment equations | SciPy CubicSpline coefficients to 1e-12; C1/C2 jumps < 1e-13 |
+| 1-D optimization | fminbnd golden / brent | golden section, Brent | |
+| Unconstrained | minimize gd / newton / bfgs / nm (≤ 8 variables) | Armijo line search; Levenberg-shifted Newton; BFGS; Nelder–Mead | Rosenbrock → 0 at (1,1), error < 1e-11 (SciPy BFGS) |
+| Constrained | cminimize equality + inequality | augmented Lagrangian + BFGS | min x²+y² s.t. x+y=1 → 0.5 (SciPy SLSQP) |
+| Linear programming | linprog (≤ 40×40) ≤, =, ≥ (via negative b), min/max | two-phase simplex, Bland's rule | 36 at (2, 6) (SciPy HiGHS); infeasible/unbounded detected |
+| Least squares | lstsq (v0.6.1), nlfit | QR / SVD; Levenberg–Marquardt | y = 2e^{0.5x} recovered to 1e-9 (curve_fit) |
+| Descriptive stats | describe, corr | compensated two-pass | SciPy describe / pearsonr |
+| Distributions | pdf/cdf/icdf: normal, binomial, poisson, exponential, uniform, t, chi2, F | erfc, incomplete gamma/beta (continued fractions), bracketing + Newton for quantiles | 19 reference values to 1e-11 (SciPy) |
+| Inference | ci, ztest, ttest, ttest2 (Welch/pooled), pairedt, chi2gof, chi2ind, ftest | standard formulas, direct upper tails | SciPy to 1e-12 |
+| Regression | regress (≤ 9 predictors, ≤ 5000 rows) with SE, t, p, R², adj. R², F | Householder QR | exact recovery; NumPy lstsq |
+| Random / Monte Carlo | rng (uniform, normal, exponential, poisson), mcpi, mcint | xoshiro256** + splitmix64 seed, polar normal | π from 10⁶ seeded samples within 4 SE; reproducible |
+| Visualization | surface, contour (≤ 101²), vfield + RK4 trajectories | grids computed in C, drawn on canvas (no WebGL, no CDN) | z = sin x cos y exact to 1e-15 (NumPy) |
+
+### v0.6.2 omissions and limitations
+- No L-BFGS for large n (at most 8 variables), no SQP, no integer programming, and no interior-point LP.
+- No sparse matrices. The matrix limit is 40×40.
+- ODE systems are limited to 8 states (9 or more is rejected explicitly).
+- No Spearman/Kendall correlation, ANOVA, nonparametric tests, logistic regression or GLMs.
+- No gamma, beta, lognormal or Weibull distributions.
+- quadn needs finite limits; use integrate() for infinite ranges.
+- The 3D surface uses a canvas painter's algorithm, not WebGL, and has no lighting. Contour levels are fixed at 12.
+- About 10,000 data values per command, set by the 2 MB CAS memory area.
+- Bisection's "observed order" is only an indicator.

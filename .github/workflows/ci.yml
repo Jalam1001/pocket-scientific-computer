@@ -50,6 +50,7 @@ jobs:
           node tests/test_cas.mjs
           node tests/test_adv.mjs web/engine build/adv-results.json
           node tests/test_num.mjs web/engine build/num-results.json
+          node tests/test_opt.mjs web/engine build/opt-results.json
       - name: Cross-format equivalence (native C vs WASM in Node)
         run: node tests/compare_dumps.mjs build/dump-native.tsv build/dump-wasm-node.json
       - name: Build web app / PWA
@@ -179,6 +180,7 @@ jobs:
           node tests/test_cas.mjs apkx/assets/public/engine
           node tests/test_adv.mjs apkx/assets/public/engine
           node tests/test_num.mjs apkx/assets/public/engine
+          node tests/test_opt.mjs apkx/assets/public/engine
       - uses: actions/upload-artifact@v4
         with:
           name: apk

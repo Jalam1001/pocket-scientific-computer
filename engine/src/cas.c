@@ -1476,6 +1476,7 @@ static N *truthtable(N *e, int *vs, int nv) {
 #include "num_la.inc"
 #include "num_de.inc"
 #include "num_tr.inc"
+#include "num_opt.inc"
 static N *call_adv(const char *nm, N **a, int n) {
 #define IS(s) (!strcmp(nm, s))
   { N *r_ = call_num(nm, a, n); if (r_) return r_; }
@@ -1569,16 +1570,16 @@ static N *call(const char *name, N **a, int n, int *eq);
 static N *patom(void) {
   ws();
   if (*ps == '(') { ps++; N *e = pexpr(); ws(); if (*ps != ')') perr("Missing )"); ps++; return e; }
-  if (*ps == '[') { ps++; N *it[64]; int n = 0; ws(); if (*ps != ']') for (;;) { if (n >= 64) perr("List too long"); N *x = pexpr(); ws(); if (*ps == '=') { ps++; x = sub(x, pexpr()); ws(); } it[n++] = x; if (*ps == ',') { ps++; continue; } break; } if (*ps != ']') perr("Missing ]"); ps++; return mkvec(it, n); }
+  if (*ps == '[') { ps++; N *it0[64], **it = it0; int n = 0, cap = 64; ws(); if (*ps != ']') for (;;) { if (n >= cap) { if (cap >= 20000) perr("List too long (limit 20000 items)"); N **nb = al(sizeof(N *) * (size_t)cap * 4); memcpy(nb, it, sizeof(N *) * (size_t)n); it = nb; cap *= 4; } N *x = pexpr(); ws(); if (*ps == '=') { ps++; x = sub(x, pexpr()); ws(); } it[n++] = x; if (*ps == ',') { ps++; continue; } break; } if (*ps != ']') perr("Missing ]"); ps++; return mkvec(it, n); }
   if (isdigit((unsigned char)*ps) || (*ps == '.' && isdigit((unsigned char)ps[1]))) return pnum();
   if (isalpha((unsigned char)*ps) || *ps == '_') {
     const char *st = ps; while (isalnum((unsigned char)*ps) || *ps == '_') ps++;
     char name[24]; int len = (int)(ps - st); if (len > 23) len = 23; memcpy(name, st, (size_t)len); name[len] = 0;
     ws();
     if (*ps == '(') {
-      ps++; N *args[10]; int n = 0, eq = 0; ws();
+      ps++; N *args[12]; int n = 0, eq = 0; ws();
       if (*ps != ')') for (;;) {
-        if (n >= 10) perr("Too many arguments");
+        if (n >= 12) perr("Too many arguments");
         N *x = pexpr(); ws();
         if (*ps == '=') { ps++; x = sub(x, pexpr()); eq = 1; ws(); }
         args[n++] = x;
