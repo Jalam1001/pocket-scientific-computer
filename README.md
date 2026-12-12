@@ -143,4 +143,6 @@ The supported/unsupported matrix, the library and licence decision (own MIT C co
 
 ## Linear algebra, differential equations and transforms (v0.6.1)
 Open **WORK** in the top bar for four workspaces: Linear Algebra, Differential Equations, Transforms and Signals. Each has structured input, built-in examples (including the ten mandatory verifications), rendered results naming the numerical method, plots (time history, phase plane, PDE snapshots, spectra), copy buttons and CSV export. Long runs execute in a Web Worker and can be cancelled. The same functions work in the LaTeX/EXPR screen and the JSON API (ops linalg, ode, transform, signal). See [docs/CAPABILITIES.md](docs/CAPABILITIES.md) and [docs/RELEASE-NOTES-v0.6.1.md](docs/RELEASE-NOTES-v0.6.1.md).
-\n### v0.6.2\nNumerical methods, optimization, statistics and advanced visualization (interactive 3D surfaces, contours, vector fields), in 12 WORK tabs covering 11 areas. See docs/RELEASE-NOTES-v0.6.2.md and docs/BENCHMARKS-v0.6.2.md.\n
+
+### v0.6.2
+Numerical methods, optimization, statistics and advanced visualization (interactive 3D surfaces, contours, vector fields), in 12 WORK tabs covering 11 areas. See docs/RELEASE-NOTES-v0.6.2.md and docs/BENCHMARKS-v0.6.2.md.
