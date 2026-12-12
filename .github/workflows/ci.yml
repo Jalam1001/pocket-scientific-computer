@@ -26,6 +26,8 @@ jobs:
           cache: npm
       - name: Native C engine tests
         run: bash scripts/test-native.sh
+      - name: Version
+        run: echo "VERSION=$(node -p "require('./package.json').version")" >> $GITHUB_ENV
       - name: Cache emsdk
         uses: actions/cache@v4
         with:
@@ -42,6 +44,8 @@ jobs:
           bash scripts/build-wasm.sh
       - name: WASM engine tests (same cases as native)
         run: node tests/test_wasm.mjs
+      - name: Cross-format equivalence (native C vs WASM in Node)
+        run: node tests/compare_dumps.mjs build/dump-native.tsv build/dump-wasm-node.json
       - name: Build web app / PWA
         run: |
           npm ci
@@ -53,23 +57,26 @@ jobs:
         run: |
           pip install --quiet playwright
           python -m playwright install --with-deps chromium-headless-shell > /dev/null
-          (cd dist && python -m http.server 8000 > /dev/null 2>&1 &)
-          sleep 1
-          python tests/e2e_browser.py http://localhost:8000/
+          python tests/e2e_browser.py dir:dist
       - name: Package WASM module
         run: |
           mkdir -p release
           cp web/engine/psc_engine.wasm web/engine/psc_engine.mjs release/
-          mkdir -p wasmpkg/psc-engine-wasm-v0.1.0
-          cp web/engine/psc_engine.wasm web/engine/psc_engine.mjs engine/include/psc_engine.h docs/WASM-MODULE.md wasmpkg/psc-engine-wasm-v0.1.0/
-          (cd wasmpkg && zip -r ../release/psc-engine-wasm-v0.1.0.zip psc-engine-wasm-v0.1.0)
-          (cd dist && zip -r ../release/psc-website-v0.1.0.zip .)
+          P=psc-engine-wasm-v$VERSION
+          mkdir -p wasmpkg/$P
+          cp web/engine/psc_engine.wasm web/engine/psc_engine.mjs web/psc-engine.js engine/include/psc_engine.h docs/WASM-MODULE.md wasmpkg/$P/
+          (cd wasmpkg && zip -r ../release/$P.zip $P)
+          (cd dist && zip -r ../release/psc-website-v$VERSION.zip .)
           ls -l release web/engine
           echo "### Artifact sizes" >> $GITHUB_STEP_SUMMARY
           echo '| file | bytes |' >> $GITHUB_STEP_SUMMARY
           echo '|---|---|' >> $GITHUB_STEP_SUMMARY
           for f in release/*; do echo "| $(basename $f) | $(stat -c %s $f) |" >> $GITHUB_STEP_SUMMARY; done
           echo "| total site (dist/) | $(du -sb dist | cut -f1) |" >> $GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-dumps
+          path: build/dump-*
       - uses: actions/upload-artifact@v4
         with:
           name: web-dist
@@ -116,6 +123,8 @@ jobs:
         with:
           name: web-dist
           path: dist
+      - name: Version
+        run: echo "VERSION=$(node -p "require('./package.json').version")" >> $GITHUB_ENV
       - name: Copy web assets into the Android project
         run: |
           npm ci
@@ -137,18 +146,25 @@ jobs:
           cd android
           # retry once: Maven Central occasionally answers 429 to CI runners
           ./gradlew --no-daemon assembleRelease || { sleep 30; ./gradlew --no-daemon assembleRelease; }
-          mkdir -p ../apk && cp app/build/outputs/apk/release/app-release.apk ../apk/PocketScientificComputer-v0.1.0.apk
+          mkdir -p ../apk && cp app/build/outputs/apk/release/app-release.apk ../apk/PocketScientificComputer-v$VERSION.apk
           rm -f $RUNNER_TEMP/psc-release.jks
       - name: Verify APK (signature, manifest, bundled web assets)
         run: |
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
-          APK=apk/PocketScientificComputer-v0.1.0.apk
+          APK=apk/PocketScientificComputer-v$VERSION.apk
           $BT/apksigner verify --verbose --print-certs $APK | head -12
           $BT/aapt dump badging $APK | grep -E "package:|sdkVersion|targetSdk|application-label:|uses-permission"
           unzip -l $APK | grep -E "assets/public/(index.html|app.js|engine/psc_engine.wasm|engine/psc_engine.mjs)"
           test $(unzip -l $APK | grep -cE "assets/public/engine/psc_engine.(wasm|mjs)") -eq 2
           ls -l $APK
-          echo "| PocketScientificComputer-v0.1.0.apk | $(stat -c %s $APK) |" >> $GITHUB_STEP_SUMMARY
+          echo "| PocketScientificComputer-v$VERSION.apk | $(stat -c %s $APK) |" >> $GITHUB_STEP_SUMMARY
+      - name: WASM inside the APK is the tested build (hash + full test suite)
+        run: |
+          mkdir -p apkx && cd apkx && unzip -q ../apk/PocketScientificComputer-v$VERSION.apk "assets/public/*" && cd ..
+          sha256sum apkx/assets/public/engine/psc_engine.wasm dist/engine/psc_engine.wasm
+          cmp apkx/assets/public/engine/psc_engine.wasm dist/engine/psc_engine.wasm
+          cmp apkx/assets/public/engine/psc_engine.mjs dist/engine/psc_engine.mjs
+          node tests/test_wasm.mjs apkx/assets/public/engine build/dump-apk-wasm.json
       - uses: actions/upload-artifact@v4
         with:
           name: apk
@@ -178,4 +194,4 @@ jobs:
           ls -l out-release
           (cd out-release && sha256sum * > SHA256SUMS.txt)
           gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 && gh release upload "$GITHUB_REF_NAME" out-release/* --clobber || \
-          gh release create "$GITHUB_REF_NAME" out-release/* --title "Pocket Scientific Computer $GITHUB_REF_NAME" --notes-file docs/RELEASE-NOTES-v0.1.0.md
+          gh release create "$GITHUB_REF_NAME" out-release/* --title "Pocket Scientific Computer $GITHUB_REF_NAME" --notes-file docs/RELEASE-NOTES-$GITHUB_REF_NAME.md

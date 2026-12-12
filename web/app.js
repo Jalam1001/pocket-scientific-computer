@@ -1,161 +1,291 @@
-// Pocket Scientific Computer - user interface (v0.1)
-// All arithmetic is done by the C engine compiled to WebAssembly
-// (engine/psc_engine.wasm). This file only handles input and display.
+// Pocket Scientific Computer - user interface (v0.2)
+// UI only: every calculation, conversion and number format is done by the C
+// engine compiled to WebAssembly (engine/psc_engine.wasm via psc-engine.js).
+import { loadEngine } from "./psc-engine.js";
 
 const $ = (id) => document.getElementById(id);
-const exprEl = $("expr"), resultEl = $("result"), statusEl = $("status");
-const app = $("app"), historyList = $("historyList"), historyEmpty = $("historyEmpty");
-const HISTORY_KEY = "psc.history.v1";
-const HISTORY_MAX = 100;
-const OPS = ["+", "−", "×", "÷"];
+const app = $("app"), exprEl = $("expr"), resultEl = $("result"), statusEl = $("status");
+const historyList = $("historyList"), historyEmpty = $("historyEmpty");
+const HISTORY_KEY = "psc.history.v1", SETTINGS_KEY = "psc.settings.v2", HISTORY_MAX = 100;
+const OPS = ["+", "−", "×", "÷", "^"];
+const FMTS = ["NORM", "SCI", "ENG"];
 
-let engine = null;   // { evaluate(expr) -> {ok, text, code}, version }
-let expr = "";
+let engine = null;
 let justEvaluated = false;
-let history = loadHistory();
+let shift = false;
+let history = load(HISTORY_KEY, []);
+let settings = Object.assign({ mode: "sci", angle: 0, fmt: 0, digits: 10, cplx: 0 }, load(SETTINGS_KEY, {}));
+
+function load(key, dflt) { try { const v = JSON.parse(localStorage.getItem(key) || "null"); return v ?? dflt; } catch { return dflt; } }
+function save(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch {} }
 
 // ---------- engine ----------
 async function initEngine() {
   try {
-    // Dynamic import so a loading problem is reported in the status line
-    // instead of silently stopping the whole UI module.
     const { default: createPscEngine } = await import("./engine/psc_engine.mjs");
-    const M = await createPscEngine();
-    const evalToString = M.cwrap("psc_eval_to_string", "string", ["string"]);
-    const lastError = M.cwrap("psc_last_error", "number", []);
-    const version = M.cwrap("psc_version", "string", [])();
-    engine = {
-      version,
-      evaluate(s) { const text = evalToString(s); const code = lastError(); return { ok: code === 0, text, code }; },
-    };
-    window.psc = engine; // handy for testing in the browser console
-    statusEl.textContent = "Engine: C \u2192 WebAssembly v" + version + (navigator.onLine === false ? " \u00b7 offline" : "");
+    engine = await loadEngine(createPscEngine);
+    window.psc = engine; // console + automated tests
+    applySettings();
+    setStatus("WASM engine v" + engine.version);
     render();
   } catch (e) {
-    statusEl.textContent = "Engine failed to load: " + e;
-    statusEl.classList.add("err");
+    setStatus("Engine failed to load: " + e, true);
   }
+}
+function setStatus(t) { statusEl.textContent = t; }
+
+function applySettings() {
+  engine.setAngle(settings.angle); engine.setDisplay(settings.fmt, settings.digits); engine.setComplex(settings.cplx);
+  $("indAngle").textContent = settings.angle ? "RAD" : "DEG";
+  $("indFmt").textContent = FMTS[settings.fmt] + (settings.fmt ? settings.digits : "");
+  $("indCplx").textContent = settings.cplx ? "POLAR" : "RECT";
+  $("indCplx").classList.toggle("on", !!settings.cplx);
+  app.classList.toggle("basic", settings.mode === "basic");
+  $("modeBtn").textContent = settings.mode === "basic" ? "SCI" : "BASIC";
+  save(SETTINGS_KEY, settings);
 }
 
-// ---------- input ----------
-function press(key) {
+// ---------- editing ----------
+const expr = () => exprEl.value;
+function caret() { return exprEl.selectionStart ?? exprEl.value.length; }
+function setExpr(v, pos = v.length) { exprEl.value = v; exprEl.setSelectionRange(pos, pos); scrollCaret(); render(); }
+function scrollCaret() { if (caret() >= exprEl.value.length) exprEl.scrollLeft = exprEl.scrollWidth; }
+function insert(text) {
   if (!engine) return;
-  if (key === "clear") { expr = ""; justEvaluated = false; return render(); }
-  if (key === "back") {
-    if (justEvaluated) { justEvaluated = false; return render(); }
-    expr = expr.slice(0, -1); return render();
-  }
-  if (key === "=") return evaluate();
   if (justEvaluated) {
-    // After "=", an operator continues from the result; anything else starts fresh.
-    const last = history[0];
-    expr = OPS.includes(key) && last ? last.result : "";
     justEvaluated = false;
+    // after "=": an operator continues from Ans, anything else starts fresh
+    if (OPS.includes(text) || text === "²" || text === "³" || text === "⁻¹" || text === "!") setExpr("Ans");
+    else setExpr("");
   }
-  if (expr.length >= 400) return;
-  expr += key;
-  render();
+  let v = expr(), s = exprEl.selectionStart ?? v.length, e = exprEl.selectionEnd ?? s;
+  const before = v.slice(0, s);
+  // no implicit multiplication in the engine: add × between 2 and π, 3 and sin(, ) and ( ...
+  if (/^([A-Za-zπ√∛(]|Ans)/.test(text) && /([0-9.)πi!²³]|Ans|⁻¹)$/.test(before) && !/^E/.test(text)) text = "×" + text;
+  v = before + text + v.slice(e);
+  setExpr(v, s + text.length);
 }
+function backspace() {
+  if (justEvaluated) { justEvaluated = false; render(); return; }
+  let v = expr(), s = exprEl.selectionStart ?? v.length, e = exprEl.selectionEnd ?? s;
+  if (s !== e) return setExpr(v.slice(0, s) + v.slice(e), s);
+  if (s === 0) return;
+  // delete whole function names such as "asin(" or "Ans" in one press
+  const m = v.slice(0, s).match(/(a?(sin|cos|tan)h?\(|ln\(|log(10|2)?\(|exp\(|sqrt\(|cbrt\(|root\(|abs\(|mod\(|nPr\(|nCr\(|fact\(|recip\(|re\(|im\(|conj\(|arg\(|polar\(|sum\(|mean\(|median\(|varp?\(|stdevp?\(|min\(|max\(|pow\(|Ans|⁻¹)$/);
+  const n = m ? m[0].length : 1;
+  setExpr(v.slice(0, s - n) + v.slice(s), s - n);
+}
+function moveCaret(d) { const p = Math.max(0, Math.min(expr().length, caret() + d)); exprEl.setSelectionRange(p, p); exprEl.focus({ preventScroll: true }); }
 
 function evaluate() {
-  if (!expr.trim()) return;
-  const r = engine.evaluate(expr);
+  if (!engine || !expr().trim()) return;
+  const r = engine.evaluate(expr());
   if (r.ok) {
-    addHistory(expr, r.text);
+    engine.storeAns();
+    addHistory(expr(), r.text);
     justEvaluated = true;
-    renderFinal(expr, r.text);
+    resultEl.textContent = r.text; resultEl.className = "result final";
+    setStatus("Ans = " + r.text);
   } else {
-    resultEl.textContent = r.text;
-    resultEl.className = "result error";
+    resultEl.textContent = r.detail || r.text; resultEl.className = "result error";
+    // report where the problem is (engine gives a UTF-8 byte offset)
+    setStatus("Error at position " + (byteToCharIndex(expr(), r.pos) + 1));
   }
 }
+function byteToCharIndex(s, b) { let bytes = 0, i = 0; const enc = new TextEncoder(); for (const ch of s) { if (bytes >= b) break; bytes += enc.encode(ch).length; i += ch.length; } return i; }
 
-// ---------- rendering ----------
-function render() {
-  exprEl.textContent = expr;
-  exprEl.scrollLeft = exprEl.scrollWidth;
-  resultEl.className = "result";
-  if (!expr) { resultEl.textContent = "0"; return; }
-  const r = engine ? engine.evaluate(expr) : null;
-  // Live preview only for complete, valid expressions; errors appear on "=".
-  resultEl.textContent = r && r.ok ? "= " + r.text : "";
+// shrink the result font so long numbers fit the LCD
+function fitResult() {
+  resultEl.style.fontSize = "";
+  const w = resultEl.clientWidth, sw = resultEl.scrollWidth;
+  if (sw > w && w > 0) {
+    const fs = parseFloat(getComputedStyle(resultEl).fontSize);
+    resultEl.style.fontSize = Math.max(fs * 0.5, fs * w / sw * 0.97) + "px";
+  }
 }
-function renderFinal(e, text) {
-  exprEl.textContent = e;
-  resultEl.textContent = text;
-  resultEl.className = "result final";
+new MutationObserver(fitResult).observe(resultEl, { childList: true, characterData: true, subtree: true });
+window.addEventListener("resize", fitResult);
+function render() {
+  resultEl.className = "result";
+  if (!expr()) { resultEl.textContent = "0"; return; }
+  const r = engine ? engine.evaluate(expr()) : null;
+  resultEl.textContent = r && r.ok ? "= " + r.text : ""; // live preview; errors show on "="
 }
 
 // ---------- history ----------
-function loadHistory() {
-  try { const h = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); return Array.isArray(h) ? h : []; }
-  catch { return []; }
-}
-function saveHistory() { try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch {} }
-function addHistory(e, result) {
-  history.unshift({ expr: e, result, t: Date.now() });
-  history = history.slice(0, HISTORY_MAX);
-  saveHistory(); renderHistory();
-}
+function addHistory(e, result) { history.unshift({ expr: e, result, t: Date.now() }); history = history.slice(0, HISTORY_MAX); save(HISTORY_KEY, history); renderHistory(); }
 function renderHistory() {
   historyList.textContent = "";
   for (const item of history) {
     const li = document.createElement("li");
-    const be = document.createElement("button");
-    be.className = "h-expr"; be.textContent = item.expr; be.title = "Edit this expression";
-    be.onclick = () => { expr = item.expr; justEvaluated = false; render(); closeHistory(); };
-    const br = document.createElement("button");
-    br.className = "h-res"; br.textContent = "= " + item.result; br.title = "Insert this result";
-    br.onclick = () => {
-      if (justEvaluated) { expr = ""; justEvaluated = false; }
-      const lastCh = expr.slice(-1);
-      // wrap negative results in parentheses so they combine safely
-      const val = item.result.startsWith("-") ? "(" + item.result + ")" : item.result;
-      expr += (lastCh && /[0-9.)]/.test(lastCh) ? "×" : "") + val;
-      render(); closeHistory();
-    };
-    li.append(be, br);
-    historyList.append(li);
+    const be = document.createElement("button"); be.className = "h-expr"; be.textContent = item.expr; be.title = "Edit this expression";
+    be.onclick = () => { justEvaluated = false; setExpr(item.expr); closeHistory(); };
+    const br = document.createElement("button"); br.className = "h-res"; br.textContent = "= " + item.result; br.title = "Insert this result";
+    br.onclick = () => { insert(/[+\-∠]/.test(item.result) ? "(" + item.result + ")" : item.result); closeHistory(); };
+    const bc = document.createElement("button"); bc.className = "h-copy"; bc.textContent = "⧉"; bc.title = "Copy"; bc.setAttribute("aria-label", "Copy " + item.expr + " = " + item.result);
+    bc.onclick = () => copy(item.expr + " = " + item.result);
+    const wrap = document.createElement("div"); wrap.append(be, br);
+    li.append(wrap, bc); historyList.append(li);
   }
   historyEmpty.hidden = history.length > 0;
 }
 function closeHistory() { app.classList.remove("history-open"); $("historyToggle").setAttribute("aria-expanded", "false"); }
-$("historyToggle").onclick = () => {
-  const open = app.classList.toggle("history-open");
-  $("historyToggle").setAttribute("aria-expanded", String(open));
-};
-$("historyClear").onclick = () => { history = []; saveHistory(); renderHistory(); };
-document.querySelector(".calc").addEventListener("click", () => closeHistory(), true);
+$("historyToggle").onclick = () => { const o = app.classList.toggle("history-open"); $("historyToggle").setAttribute("aria-expanded", String(o)); };
+$("historyClose").onclick = closeHistory;
+$("historyClear").onclick = () => { history = []; save(HISTORY_KEY, history); renderHistory(); };
+$("calc").addEventListener("pointerdown", () => closeHistory(), true);
 
-// ---------- keypad + keyboard ----------
-$("keys").addEventListener("click", (ev) => {
+// ---------- copy ----------
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const t = document.createElement("textarea"); t.value = text; document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); }
+  toast("Copied: " + text);
+}
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => (t.hidden = true), 1400); }
+$("copyExpr").onclick = () => expr() && copy(expr());
+$("copyResult").onclick = () => { const t = resultEl.textContent.replace(/^= /, ""); if (t && !resultEl.classList.contains("error")) copy(t); };
+
+// ---------- keys ----------
+function press(key, shiftKey) {
+  if (key === "clear") { justEvaluated = false; return setExpr(""); }
+  if (key === "back") return backspace();
+  if (key === "=") return evaluate();
+  insert(key === "neg" ? "−" : key);
+}
+function setShift(on) { shift = on; app.classList.toggle("shift", on); $("shiftBtn").setAttribute("aria-pressed", String(on)); $("indShift").classList.toggle("on", on); }
+document.querySelector(".pads").addEventListener("click", (ev) => {
   const b = ev.target.closest("button[data-key]");
-  if (b) { press(b.dataset.key); if (navigator.vibrate) navigator.vibrate(8); }
+  if (!b) return;
+  const k = shift && b.dataset.shift ? b.dataset.shift : b.dataset.key;
+  if (shift) setShift(false);
+  press(k);
+  if (navigator.vibrate) navigator.vibrate(6);
 });
-const KEYMAP = { "*": "×", "x": "×", "X": "×", "/": "÷", "-": "−", "+": "+", "Enter": "=", "=": "=",
-  "Backspace": "back", "Escape": "clear", "Delete": "clear", ",": "." };
+$("shiftBtn").onclick = () => setShift(!shift);
+$("modeBtn").onclick = () => { settings.mode = settings.mode === "basic" ? "sci" : "basic"; applySettings(); };
+$("angleBtn").onclick = () => { settings.angle = settings.angle ? 0 : 1; applySettings(); render(); };
+$("fmtBtn").onclick = () => { settings.fmt = (settings.fmt + 1) % 3; applySettings(); render(); };
+$("leftBtn").onclick = () => moveCaret(-1);
+$("rightBtn").onclick = () => moveCaret(1);
+// keep focus on the expression so the caret stays visible (inputmode=none: no soft keyboard)
+document.querySelectorAll(".k, .ck").forEach((b) => b.addEventListener("pointerdown", (e) => e.preventDefault()));
+
+exprEl.addEventListener("input", () => {
+  const s = exprEl.selectionStart, v = exprEl.value;
+  const nv = v.replace(/\*/g, "×").replace(/\//g, "÷");
+  if (nv !== v) { exprEl.value = nv; exprEl.setSelectionRange(s, s); }
+  justEvaluated = false; render();
+});
+const KEYMAP = { "*": "×", "/": "÷", "-": "−", "+": "+", "^": "^", "!": "!", ",": ",", Enter: "=", "=": "=", Backspace: "back", Escape: "clear" };
 document.addEventListener("keydown", (ev) => {
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-  let k = KEYMAP[ev.key] || (/^[0-9.()]$/.test(ev.key) ? ev.key : null);
+  if (!$("sheet").hidden) { if (ev.key === "Escape") closeSheet(); return; }
+  const inField = document.activeElement === exprEl;
+  if (ev.key === "Enter" || ev.key === "=") { ev.preventDefault(); return evaluate(); }
+  if (ev.key === "Escape") { ev.preventDefault(); return press("clear"); }
+  if (inField) { if (justEvaluated && ev.key.length === 1) { justEvaluated = false; if (!"+-*/^".includes(ev.key)) setExpr(""); else setExpr("Ans"); } return; }
+  const k = KEYMAP[ev.key] || (/^[0-9.()a-zA-Z]$/.test(ev.key) ? ev.key : null);
   if (!k) return;
-  ev.preventDefault();
-  press(k);
-  const btn = document.querySelector('[data-key="' + (k === "back" ? "back" : k) + '"]');
-  if (btn) { btn.classList.add("pressed"); setTimeout(() => btn.classList.remove("pressed"), 100); }
+  ev.preventDefault(); press(k);
+  const btn = document.querySelector('.pads [data-key="' + CSS.escape(k) + '"]');
+  if (btn) { btn.classList.add("pressed"); setTimeout(() => btn.classList.remove("pressed"), 90); }
 });
 
-// ---------- PWA: service worker + install button ----------
+// ---------- panels: constants, units, functions ----------
+const sheet = $("sheet"), sheetBody = $("sheetBody");
+function openSheet(title, build) { $("sheetTitle").textContent = title; sheetBody.textContent = ""; build(sheetBody); sheet.hidden = false; }
+function closeSheet() { sheet.hidden = true; exprEl.focus({ preventScroll: true }); }
+$("sheetClose").onclick = closeSheet;
+sheet.addEventListener("click", (e) => { if (e.target === sheet) closeSheet(); });
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+
+function constantsPanel(body) {
+  for (const c of engine.constants()) {
+    const b = el("button", "const-row");
+    const sym = el("span", "sym", c.symbol === "pi" ? "π" : c.symbol);
+    const nm = el("span", "nm", c.name); if (c.exact) nm.append(el("span", "badge", "EXACT"));
+    const val = el("span", "val", c.display); val.append(el("small", null, c.unit || "dimensionless"));
+    b.append(sym, nm, val);
+    b.onclick = () => { insert(c.symbol === "pi" ? "π" : c.symbol); closeSheet(); };
+    body.append(b);
+  }
+  body.append(el("p", "note", "Exact = fixed by the 2019 SI definition (or mathematical); others are CODATA 2022 values. Tap to insert."));
+}
+
+function unitsPanel(body) {
+  const cats = engine.units();
+  const st = load("psc.units.v1", { cat: "length", from: "m", to: "ft" });
+  const form = el("div", "units-form");
+  const catSel = el("select"); catSel.id = "unitCat";
+  for (const g of cats) { const o = el("option", null, g.category[0].toUpperCase() + g.category.slice(1)); o.value = g.category; catSel.append(o); }
+  const val = el("input"); val.id = "unitVal"; val.inputMode = "decimal"; val.autocomplete = "off";
+  const last = resultEl.classList.contains("final") ? resultEl.textContent : "1";
+  val.value = /i|∠/.test(last) ? "1" : last;
+  const fromSel = el("select"), toSel = el("select"); fromSel.id = "unitFrom"; toSel.id = "unitTo";
+  const swap = el("button", "tkey", "⇄"); swap.title = "Swap units";
+  const out = el("div", "units-out"); out.id = "unitOut";
+  const ins = el("button", "tkey", "INSERT RESULT");
+  const lab = (t, n) => { const l = el("label", null, t); l.append(n); return l; };
+  const pair = el("div", "units-pair"); pair.append(lab("FROM", fromSel), swap, lab("TO", toSel));
+  form.append(lab("QUANTITY", catSel), lab("VALUE (any expression)", val), pair, out, ins);
+  body.append(form, el("p", "note", "Conversions are computed by the C/WASM engine. Temperature uses affine scales (°C, °F, K, °R)."));
+  function fillUnits(keep) {
+    const g = cats.find((c) => c.category === catSel.value) || cats[0];
+    for (const s of [fromSel, toSel]) { s.textContent = ""; for (const u of g.units) { const o = el("option", null, u.label); o.value = u.id; s.append(o); } }
+    fromSel.value = keep && g.units.some((u) => u.id === st.from) ? st.from : g.units[0].id;
+    toSel.value = keep && g.units.some((u) => u.id === st.to) ? st.to : g.units[1].id;
+  }
+  function run() {
+    const r = engine.convert(val.value || "0", fromSel.value, toSel.value);
+    out.textContent = r.ok ? r.text : r.detail || r.text; out.className = "units-out" + (r.ok ? "" : " error");
+    save("psc.units.v1", { cat: catSel.value, from: fromSel.value, to: toSel.value });
+    return r;
+  }
+  catSel.value = cats.some((c) => c.category === st.cat) ? st.cat : cats[0].category;
+  fillUnits(true); run();
+  catSel.onchange = () => { fillUnits(false); run(); };
+  fromSel.onchange = toSel.onchange = run; val.oninput = run;
+  swap.onclick = () => { const a = fromSel.value; fromSel.value = toSel.value; toSel.value = a; run(); };
+  ins.onclick = () => { const r = run(); if (r.ok) { insert(r.text.startsWith("-") ? "(" + r.text + ")" : r.text); closeSheet(); } };
+}
+
+function funcPanel(body) {
+  const groups = [
+    ["STATISTICS (separate values with ,)", [["mean(", "mean"], ["median(", "median"], ["var(", "var", "sample n−1"], ["varp(", "varp", "population n"],
+      ["stdev(", "stdev", "sample n−1"], ["stdevp(", "stdevp", "population n"], ["sum(", "sum"], ["min(", "min"], ["max(", "max"], [",", ","]]],
+    ["COMPLEX", [["i", "i"], ["∠", "∠", "r∠θ"], ["re(", "re"], ["im(", "im"], ["conj(", "conj"], ["arg(", "arg"], ["abs(", "abs", "modulus"], ["polar(", "polar", "polar(r,θ)"]]],
+    ["MORE FUNCTIONS", [["root(", "root", "root(x,n)"], ["log(", "log", "log(x,b)"], ["log2(", "log2"], ["exp(", "exp"], ["fact(", "fact"], ["recip(", "recip", "1/x"], ["mod(", "mod", "mod(a,b)"], ["Ans", "Ans"]]],
+  ];
+  for (const [title, items] of groups) {
+    const g = el("div", "fgroup"); g.append(el("h3", null, title));
+    const grid = el("div", "fgrid");
+    for (const [ins, label, sub] of items) { const b = el("button", "fbtn", label); if (sub) b.append(el("small", null, sub)); b.onclick = () => { insert(ins); closeSheet(); }; grid.append(b); }
+    g.append(grid); body.append(g);
+  }
+  const g = el("div", "fgroup"); g.append(el("h3", null, "DISPLAY"));
+  const grid = el("div", "fgrid");
+  const opt = (label, on, fn) => { const b = el("button", "fbtn" + (on ? " on" : ""), label); b.onclick = () => { fn(); applySettings(); render(); openSheet("FUNCTIONS", funcPanel); }; grid.append(b); };
+  opt("RECT a+bi", !settings.cplx, () => (settings.cplx = 0)); opt("POLAR r∠θ", !!settings.cplx, () => (settings.cplx = 1));
+  opt("NORM", settings.fmt === 0, () => (settings.fmt = 0)); opt("SCI", settings.fmt === 1, () => (settings.fmt = 1)); opt("ENG", settings.fmt === 2, () => (settings.fmt = 2));
+  for (const d of [4, 6, 8, 10, 12]) opt(d + " digits", settings.digits === d, () => (settings.digits = d));
+  g.append(grid); body.append(g);
+}
+document.querySelectorAll("[data-panel]").forEach((b) => b.onclick = () => {
+  if (!engine) return;
+  const p = b.dataset.panel;
+  if (p === "const") openSheet("CONSTANTS", constantsPanel);
+  else if (p === "units") openSheet("UNIT CONVERSION", unitsPanel);
+  else openSheet("FUNCTIONS", funcPanel);
+});
+
+// ---------- PWA ----------
 const isNativeApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 if ("serviceWorker" in navigator && !isNativeApp && location.protocol === "https:") {
   navigator.serviceWorker.register("sw.js").catch((e) => console.warn("SW registration failed", e));
 }
 let deferredPrompt = null;
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredPrompt = e; $("installBtn").hidden = false; });
-$("installBtn").onclick = async () => {
-  if (!deferredPrompt) return;
-  deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; $("installBtn").hidden = true;
-};
-window.addEventListener("appinstalled", () => { $("installBtn").hidden = true; });
+$("installBtn").onclick = async () => { if (!deferredPrompt) return; deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; $("installBtn").hidden = true; };
 
 renderHistory();
 initEngine();

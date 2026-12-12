@@ -1,130 +1,99 @@
 # Pocket Scientific Computer
 
 An exploratory engineering project: how far can an inexpensive Android phone or tablet
-(8 GB RAM, midrange CPU) be turned into a general-purpose scientific and engineering
-computer — eventually with small local AI models? Development is incremental; every
-release is functional, independently testable and publicly accessible.
+(8 GB RAM, midrange CPU) go as a general-purpose scientific and engineering computer,
+eventually with small local AI models? Development is incremental, and every release is
+functional, independently testable and publicly accessible.
 
-**Current release: v0.1.0 — barebone calculator.**
+**Current release: v0.2.0, a scientific calculator** ([CHANGELOG](CHANGELOG.md) · [engine reference](docs/ENGINE.md)).
 
 | Delivery format | Where |
 |---|---|
 | Website (GitHub Pages) | https://jalam1001.github.io/pocket-scientific-computer/ |
-| Installable offline PWA | same URL → *Install app* (see below) |
-| WASM computational module | [Releases](https://github.com/Jalam1001/pocket-scientific-computer/releases/latest): `psc_engine.wasm`, `psc_engine.mjs`, `psc-engine-wasm-v0.1.0.zip` |
-| Android APK (no internet, no Termux, no server) | [Releases](https://github.com/Jalam1001/pocket-scientific-computer/releases/latest): `PocketScientificComputer-v0.1.0.apk` |
+| Installable offline PWA | same URL, then *Install app* (see below) |
+| WASM computational module | [Releases](https://github.com/Jalam1001/pocket-scientific-computer/releases/latest): `psc_engine.wasm`, `psc_engine.mjs`, `psc-engine-wasm-v0.2.0.zip` |
+| Android APK (no internet, no Termux, no server) | [Releases](https://github.com/Jalam1001/pocket-scientific-computer/releases/latest): `PocketScientificComputer-v0.2.0.apk` |
 
-## v0.1 features
+## Features (v0.2)
 
-- Addition, subtraction, multiplication, division
-- Decimal numbers and negative numbers (unary minus, e.g. `3×−2`, `−(4+1)`)
-- Parentheses with correct operator precedence (× ÷ before + −, left to right)
-- Clear (C), backspace (⌫), calculation history (saved on the device; tap an
-  expression to edit it again, tap a result to insert it)
-- Clear messages for invalid expressions, mismatched parentheses, division by zero
-  and overflow
-- Live preview of the result while typing; hardware-keyboard support
-- Responsive, touch-friendly layout for phones and tablets, portrait and landscape
-  (history becomes a side panel on tablets / landscape)
+- Arithmetic with correct precedence, parentheses, decimals, negatives (v0.1)
+- sin, cos, tan and inverses with a **DEG/RAD** toggle; hyperbolic functions and inverses
+- ln, log, `log(x,b)`, log2, exp; xʸ, x², x³, x⁻¹, √, ∛, `root(x,n)`
+- n!, nPr, nCr, |x|, mod, reciprocal
+- Complex numbers: `i`, `3+4i`, polar `2∠30`, re/im/conj/arg; rectangular or polar display
+- Statistics: mean, median, sample (var, stdev) and population (varp, stdevp) variance and SD, sum, min, max
+- 18 physical and mathematical constants with units (exact SI values where defined)
+- Unit conversion: length, area, volume, mass, time, temperature, velocity, acceleration, force,
+  pressure, energy, power, frequency, angle
+- NORM / SCI / ENG display, Ans memory, history (tap to edit or reuse, copy), copy buttons, specific error messages
+- Hardware-calculator interface: LCD display, Basic and Scientific modes, SHIFT layer, editable
+  expression with cursor (◀ ▶), keyboard input, phone and tablet layouts in portrait and landscape
 
-No scientific functions or AI at this stage.
+### Using it
+- **SHIFT** (amber) selects the amber function printed above a key (sin to sin⁻¹, ln to eˣ, and so on).
+- **DRG** switches DEG/RAD; **FMT** cycles NORM/SCI/ENG; **BASIC/SCI** hides or shows the scientific keys.
+- **CONST**, **UNITS** and **FUNC** open panels (FUNC has statistics, complex functions and display options).
+- Multi-argument functions use commas: `nCr(5,2)`, `log(8,2)`, `mean(2,4,9)`.
+- Typing `2π` or `3sin(30)` on the keypad inserts × automatically. The engine itself requires an explicit ×.
 
 ## Architecture
 
-    engine/            C99 computational engine (shared by every platform)
-      include/psc_engine.h
-      src/psc_engine.c   recursive-descent parser + evaluator, number formatting
-    web/               HTML/CSS/JS user interface + PWA (manifest, service worker, icons)
-      app.js             UI only - every calculation is a call into WebAssembly
-    scripts/           build scripts (WASM, web bundle, icons, service-worker manifest)
-    tests/             shared test cases (cases.json), native C runner, WASM runner,
-                       headless-browser end-to-end test
-    android/           Capacitor 7 Android project (wraps the same web bundle)
-    .github/workflows/ci.yml   build + test + Pages deploy + APK + release
+    engine/include/psc_engine.h   public C API
+    engine/src/                   parser.c functions.c constants.c units.c format.c api.c
+    web/                          HTML/CSS/JS UI, psc-engine.js (WASM binding), PWA files, bundled fonts
+    tests/                        cases.json (v0.1), cases_v02.json (+ generator), native/WASM/browser runners,
+                                  cross-format comparison, benchmark
+    android/                      Capacitor 7 project (wraps the same web bundle)
+    .github/workflows/ci.yml      tests, WASM build, Pages deploy, APK build and verification, releases
 
-    C engine ──emcc──> psc_engine.wasm + psc_engine.mjs ─┐
-    web/ UI ───────────────────────────────────────────┴─> dist/ ──> GitHub Pages (website + PWA)
-                                                              └──> Capacitor ──> Android APK
+    C engine --emcc--> psc_engine.wasm + .mjs --+
+    web/ UI ------------------------------------+--> dist/ --> GitHub Pages (website + PWA)
+                                                         +--> Capacitor --> Android APK
 
-One engine and one UI are reused everywhere: the website, the installed PWA and the
-APK all run the identical `dist/` bundle; the APK packages it inside the app
-(`assets/public`) and serves it from the device, so it never needs a network.
-
-The engine API (`psc_eval`, `psc_format`, `psc_eval_to_string`, `psc_last_error`)
-is documented in `engine/include/psc_engine.h` and [docs/WASM-MODULE.md](docs/WASM-MODULE.md).
-Numbers are IEEE-754 doubles, displayed with up to 15 significant digits
-(so `0.1+0.2` shows `0.3`).
+Every calculation, conversion and number format is done by the C engine. JavaScript only
+handles input and display. New capabilities (graphing, numerical methods, physics, engineering,
+local AI) plug in as new engine modules and registry entries; see [docs/ENGINE.md](docs/ENGINE.md).
 
 ## Building locally
 
-Prerequisites: a C compiler, Node.js ≥ 20, [Emscripten](https://emscripten.org/docs/getting_started/downloads.html)
-(CI uses 7.0.5), and for the APK: JDK 21 + Android SDK (platform 35).
+Prerequisites: a C compiler, Node.js 20 or newer, [Emscripten](https://emscripten.org) (CI uses 7.0.5),
+Python 3 (for regenerating test cases and the browser test), and JDK 21 + Android SDK 35 for the APK.
 
-    # 1. native engine tests
-    bash scripts/test-native.sh
-
-    # 2. WebAssembly engine (+ tests against the .wasm)
+    bash scripts/test-native.sh                 # native engine tests (writes build/dump-native.tsv)
     source /path/to/emsdk/emsdk_env.sh
-    bash scripts/build-wasm.sh          # -> web/engine/psc_engine.{mjs,wasm}
-    node tests/test_wasm.mjs
-
-    # 3. website / PWA bundle
-    npm ci
-    bash scripts/build-web.sh           # -> dist/
-    (cd dist && python3 -m http.server 8000)   # open http://localhost:8000
-
-    # 4. browser end-to-end test (optional)
+    bash scripts/build-wasm.sh                  # web/engine/psc_engine.{mjs,wasm}
+    node tests/test_wasm.mjs                    # same 356 cases against the .wasm
+    node tests/compare_dumps.mjs build/dump-native.tsv build/dump-wasm-node.json
+    npm ci && bash scripts/build-web.sh         # dist/ (website + PWA)
     pip install playwright && python3 -m playwright install chromium
-    python3 tests/e2e_browser.py http://localhost:8000/
+    python3 tests/e2e_browser.py dir:dist       # UI test in headless Chromium (or pass a URL)
+    node tests/bench.mjs web/engine             # load time / evaluation speed
+    npx cap sync android && (cd android && ./gradlew assembleRelease)
 
-    # 5. Android APK
-    npx cap sync android
-    cd android && ./gradlew assembleRelease   # app/build/outputs/apk/release/app-release.apk
-
-Without signing variables the release APK is signed with the local debug key.
-CI signs it with the project release key supplied through the repository secrets
-`PSC_KEYSTORE_BASE64`, `PSC_KEYSTORE_PASSWORD`, `PSC_KEY_ALIAS`, `PSC_KEY_PASSWORD`
-(the keystore itself is never committed). Locally you can export
-`PSC_KEYSTORE_FILE` and the same passwords to sign with your own key.
+`python3 tests/make_cases_v02.py` regenerates `tests/cases_v02.json` from Python's math library.
+CI signs the APK with the project key from the repository secrets
+`PSC_KEYSTORE_BASE64`, `PSC_KEYSTORE_PASSWORD`, `PSC_KEY_ALIAS` and `PSC_KEY_PASSWORD`. The keystore is never
+committed. Without them, the release build falls back to the debug key.
 
 ## Continuous integration
-
-Every push runs [.github/workflows/ci.yml](.github/workflows/ci.yml):
-native C tests → Emscripten build → the same tests against the .wasm → web bundle →
-headless-Chromium test that taps the keypad → deploy to GitHub Pages (main) →
-Capacitor APK build, signature and content verification. Pushing a tag `v*`
-also publishes a GitHub Release with the WASM module and the APK. Artifact sizes are
-written to each run's summary.
+Every push runs native tests, the Emscripten build, the WASM tests, a native-vs-WASM equivalence check,
+the web build, a headless-browser UI test (non-blocking), the GitHub Pages deploy (main), and the APK build,
+which checks the signature and bundled files and re-runs the full test suite on the WASM extracted from the
+APK. Pushing a tag `v*` publishes a GitHub Release.
 
 ## Install the PWA (Android, Chrome)
-
-1. Open https://jalam1001.github.io/pocket-scientific-computer/ in Chrome and wait
-   for the status line to read *Engine: C → WebAssembly v0.1.0*.
-2. Tap **Install** in the app's top bar, or Chrome's ⋮ menu → **Add to home screen** /
-   **Install app** → **Install**.
-3. Launch it from the home screen. Everything (including the .wasm engine) is cached
-   on first visit, so it works in airplane mode.
-
-(Desktop Chrome/Edge: install icon in the address bar. iPhone Safari: Share → Add to Home Screen.)
+1. Open https://jalam1001.github.io/pocket-scientific-computer/ in Chrome and wait until the LCD shows "WASM engine v0.2.0".
+2. Tap **INSTALL** in the top bar, or use Chrome's ⋮ menu, then **Add to home screen** / **Install app**.
+3. Launch it from the home screen. Everything is cached, so it works in airplane mode. An installed
+   v0.1 PWA picks up v0.2 automatically: open it once while online, then reopen it.
 
 ## Install the APK (sideload)
+1. On the device, open the [latest release](https://github.com/Jalam1001/pocket-scientific-computer/releases/latest)
+   and tap `PocketScientificComputer-v0.2.0.apk`.
+2. Open the download, allow *Install unknown apps* for your browser if asked, then tap **Install** (or **Update** over v0.1.0).
+3. The app never contacts a server (all assets are inside the APK).
 
-1. On the phone/tablet, open the
-   [latest release](https://github.com/Jalam1001/pocket-scientific-computer/releases/latest)
-   and tap `PocketScientificComputer-v0.1.0.apk` to download it.
-2. Open the downloaded file. If Android asks, allow *Install unknown apps* for your
-   browser or Files app, then tap **Install**.
-3. Open **Pocket Scientific Computer**. It never contacts a server (the web assets are bundled in the APK);
-   you can test it in airplane mode.
-
-Or from a computer: `adb install PocketScientificComputer-v0.1.0.apk`.
-
-## Roadmap
-
-v0.1 calculator (this release). Next versions — scientific functions, engineering
-tools, and later small local AI models — are planned one stage at a time after the
-previous stage has been tested on a real device.
+Or from a computer: `adb install -r PocketScientificComputer-v0.2.0.apk`.
 
 ## License
-
 MIT

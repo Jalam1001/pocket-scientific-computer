@@ -3,72 +3,118 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <meta name="theme-color" content="#0f172a">
-  <meta name="description" content="Pocket Scientific Computer - an offline calculator whose maths runs in a C engine compiled to WebAssembly.">
+  <meta name="theme-color" content="#1c1f23">
+  <meta name="description" content="Pocket Scientific Computer - an offline scientific calculator whose maths runs in a C engine compiled to WebAssembly.">
   <title>Pocket Scientific Computer</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preload" href="fonts/plexmono.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <div class="app" id="app">
     <header class="topbar">
-      <div class="brand">
-        <span class="logo" aria-hidden="true">&#8721;</span>
-        <span class="title">Pocket Scientific Computer</span>
-        <span class="ver">v0.1</span>
-      </div>
+      <div class="brand"><span class="wordmark">POCKET SCIENTIFIC</span><span class="model">PSC-01</span></div>
       <div class="actions">
-        <button class="ghost" id="installBtn" hidden>Install</button>
-        <button class="ghost" id="historyToggle" aria-controls="history" aria-expanded="false">History</button>
+        <button class="tkey" id="installBtn" hidden>INSTALL</button>
+        <button class="tkey" id="historyToggle" aria-controls="history" aria-expanded="false">HISTORY</button>
       </div>
     </header>
 
     <aside class="history" id="history" aria-label="Calculation history">
-      <div class="history-head">
-        <h2>History</h2>
-        <button class="ghost small" id="historyClear">Clear history</button>
-      </div>
+      <div class="panel-head"><h2>HISTORY</h2><span class="actions"><button class="tkey small" id="historyClear">CLEAR</button><button class="tkey small" id="historyClose">CLOSE</button></span></div>
       <ol class="history-list" id="historyList"></ol>
-      <p class="history-empty" id="historyEmpty">No calculations yet.</p>
+      <p class="empty" id="historyEmpty">No calculations yet.</p>
     </aside>
 
-    <main class="calc">
+    <main class="calc" id="calc">
       <section class="display" aria-live="polite">
-        <div class="expr" id="expr" data-testid="expr"></div>
-        <div class="result" id="result" data-testid="result">0</div>
+        <div class="lcd-ind">
+          <span class="ind" id="indShift">S</span>
+          <span class="ind on" id="indAngle">DEG</span>
+          <span class="ind on" id="indFmt">NORM</span>
+          <span class="ind" id="indCplx">RECT</span>
+          <span class="lcd-status" id="status">Loading engine&hellip;</span>
+        </div>
+        <div class="expr-row">
+          <input id="expr" class="expr" data-testid="expr" type="text" inputmode="none" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Expression">
+          <button class="copy" id="copyExpr" title="Copy expression" aria-label="Copy expression">⧉</button>
+        </div>
+        <div class="result-row">
+          <button class="copy" id="copyResult" title="Copy result" aria-label="Copy result">⧉</button>
+          <div class="result" id="result" data-testid="result">0</div>
+        </div>
+      </section>
+
+      <nav class="ctrl" aria-label="Modes and panels">
+        <button class="ck" id="shiftBtn" aria-pressed="false">SHIFT</button>
+        <button class="ck" id="modeBtn">SCI</button>
+        <button class="ck" id="angleBtn">DRG</button>
+        <button class="ck" id="fmtBtn">FMT</button>
+        <button class="ck" data-panel="const">CONST</button>
+        <button class="ck" data-panel="units">UNITS</button>
+        <button class="ck" data-panel="func">FUNC</button>
+        <button class="ck cur" id="leftBtn" aria-label="Cursor left">◀</button>
+        <button class="ck cur" id="rightBtn" aria-label="Cursor right">▶</button>
+      </nav>
+
+      <div class="pads">
+      <section class="keys-sci" id="sciKeys" aria-label="Scientific keys">
+        <button class="k sci" data-key="sin(" data-shift="asin("><span class="sl">sin⁻¹</span><span class="ml">sin</span></button>
+        <button class="k sci" data-key="cos(" data-shift="acos("><span class="sl">cos⁻¹</span><span class="ml">cos</span></button>
+        <button class="k sci" data-key="tan(" data-shift="atan("><span class="sl">tan⁻¹</span><span class="ml">tan</span></button>
+        <button class="k sci" data-key="ln(" data-shift="exp("><span class="sl">eˣ</span><span class="ml">ln</span></button>
+        <button class="k sci" data-key="log(" data-shift="10^("><span class="sl">10ˣ</span><span class="ml">log</span></button>
+        <button class="k sci" data-key="sinh(" data-shift="asinh("><span class="sl">sinh⁻¹</span><span class="ml">sinh</span></button>
+        <button class="k sci" data-key="cosh(" data-shift="acosh("><span class="sl">cosh⁻¹</span><span class="ml">cosh</span></button>
+        <button class="k sci" data-key="tanh(" data-shift="atanh("><span class="sl">tanh⁻¹</span><span class="ml">tanh</span></button>
+        <button class="k sci" data-key="√(" data-shift="∛("><span class="sl">∛</span><span class="ml">√</span></button>
+        <button class="k sci" data-key="²" data-shift="³"><span class="sl">x³</span><span class="ml">x²</span></button>
+        <button class="k sci" data-key="^" data-shift="root("><span class="sl">ʸ√x</span><span class="ml">xʸ</span></button>
+        <button class="k sci" data-key="⁻¹" data-shift="abs("><span class="sl">|x|</span><span class="ml">x⁻¹</span></button>
+        <button class="k sci" data-key="!" data-shift="mod("><span class="sl">mod</span><span class="ml">n!</span></button>
+        <button class="k sci" data-key="nCr(" data-shift="nPr("><span class="sl">nPr</span><span class="ml">nCr</span></button>
+        <button class="k sci" data-key="E"><span class="sl"></span><span class="ml">EXP</span></button>
+        <button class="k sci" data-key="π" data-shift="e"><span class="sl">e</span><span class="ml">π</span></button>
+        <button class="k sci" data-key="i" data-shift="∠"><span class="sl">∠</span><span class="ml">i</span></button>
+        <button class="k sci" data-key=","><span class="sl"></span><span class="ml">,</span></button>
+        <button class="k sci" data-key="Ans"><span class="sl"></span><span class="ml">Ans</span></button>
+        <button class="k sci" data-key="neg" aria-label="negative"><span class="sl"></span><span class="ml">(−)</span></button>
       </section>
 
       <section class="keys" id="keys" aria-label="Keypad">
-        <button class="k fn" data-key="clear" aria-label="Clear">C</button>
+        <button class="k fn ac" data-key="clear" aria-label="All clear">AC</button>
         <button class="k fn" data-key="(">(</button>
         <button class="k fn" data-key=")">)</button>
         <button class="k op" data-key="÷" aria-label="divide">&divide;</button>
-
         <button class="k" data-key="7">7</button>
         <button class="k" data-key="8">8</button>
         <button class="k" data-key="9">9</button>
         <button class="k op" data-key="×" aria-label="multiply">&times;</button>
-
         <button class="k" data-key="4">4</button>
         <button class="k" data-key="5">5</button>
         <button class="k" data-key="6">6</button>
         <button class="k op" data-key="−" aria-label="minus">&minus;</button>
-
         <button class="k" data-key="1">1</button>
         <button class="k" data-key="2">2</button>
         <button class="k" data-key="3">3</button>
         <button class="k op" data-key="+" aria-label="plus">+</button>
-
-        <button class="k fn" data-key="back" aria-label="Backspace">&#9003;</button>
+        <button class="k fn" data-key="back" aria-label="Backspace">DEL</button>
         <button class="k" data-key="0">0</button>
         <button class="k" data-key=".">.</button>
         <button class="k eq" data-key="=" aria-label="equals">=</button>
       </section>
+      </div>
     </main>
 
-    <footer class="status" id="status">Loading engine&hellip;</footer>
+    <div class="sheet" id="sheet" hidden>
+      <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+        <div class="panel-head"><h2 id="sheetTitle"></h2><button class="tkey small" id="sheetClose">CLOSE</button></div>
+        <div class="sheet-body" id="sheetBody"></div>
+      </div>
+    </div>
+    <div class="toast" id="toast" hidden></div>
   </div>
   <script type="module" src="app.js"></script>
 </body>
