@@ -17,7 +17,26 @@
  * "math." / "cmath." / "np." prefixes, full-width ASCII, NBSP and other
  * spaces, thousands separators "1,234,567.5" outside function calls, a
  * trailing "=", radicals without parentheses (√3, √ 3, cbrt 8).
- * Unicode spellings accepted: × ÷ − π √ ∛ ∠ ² ³ ⁻¹
+ * Unicode spellings accepted: × ÷ − π √ ∛ ∠ ² ³ ⁻¹ θ
+ *
+ * v0.3: the parser no longer evaluates while parsing. It compiles the input to
+ * a postfix (RPN) program (psc_prog, see psc_internal.h) and psc_run()
+ * evaluates it with the current variable bindings. Calculator results are
+ * compile + run once; graphs compile once and run many times. Instructions are
+ * emitted at exactly the moment the old evaluator computed them, so when
+ * compilation fails, running the emitted prefix reproduces v0.2's
+ * "first error wins" order bit for bit.
+ *
+ * Graph mode (graph != 0) adds variables. An identifier run (letters/digits)
+ * is split left to right: at each position the longest known name wins
+ * (function names, multi-letter constants such as hbar or NA, pi, Ans and the
+ * reserved variable names theta alpha beta gamma delta phi omega lambda tau);
+ * otherwise one letter is taken. A single letter is a variable, except e
+ * (Euler's number) and i (imaginary unit). So Asin(wx+p) = A*sin(w*x+p),
+ * Aexp(-bx)cos(wx) = A*exp(-b*x)*cos(w*x), Acos(3theta) = A*cos(3*theta),
+ * and asin(x) stays the inverse sine. Single-letter physical constants
+ * (g c h k R F G) are variables in graph mode. Calculator mode is unchanged:
+ * an unknown name is an error.
  */
 #include "psc_internal.h"
 #include <math.h>
@@ -47,6 +66,8 @@ typedef struct {
   int fsp;
   int pending_rescan, rescan_pos;
   int cur_radical_used;
+  int graph;             /* graph mode: free identifiers become variables */
+  psc_prog *prog;
 } Parser;
 
 /* map positions in the input; error messages name the offending text */
@@ -86,6 +107,23 @@ static int peek_ch(const unsigned char *s, int pos, int n) {
     pos += len;
   }
   int c; fw_digit_or_dot(s, pos, &c); return c;
+}
+
+static const char *RESERVED_VARS[] = {"theta", "alpha", "beta", "gamma", "delta", "phi", "omega", "lambda", "tau"};
+int psc_is_reserved_var(const char *nm, size_t len) {
+  for (size_t k = 0; k < sizeof RESERVED_VARS / sizeof RESERVED_VARS[0]; k++)
+    if (strlen(RESERVED_VARS[k]) == len && memcmp(RESERVED_VARS[k], nm, len) == 0) return 1;
+  return 0;
+}
+/* graph mode: length of the first name inside an identifier run */
+static size_t graph_name_len(const char *nm, size_t len) {
+  size_t best = 0;
+  for (size_t L = len; L >= 2; L--) {
+    if (psc_find_function(nm, L) || psc_is_reserved_var(nm, L) || (L == 2 && memcmp(nm, "pi", 2) == 0) ||
+        (L == 3 && memcmp(nm, "Ans", 3) == 0) || psc_find_constant(nm, L)) { best = L; break; }
+  }
+  if (!best) best = 1;
+  return best;
 }
 
 static void scan(Parser *p) {
@@ -166,6 +204,10 @@ static void scan(Parser *p) {
     if (fw) { p->tok = T_BAD; describe_bad(p); return; }
     while (is_alpha(s[p->pos]) || is_digit(s[p->pos])) p->pos++;
     p->name = p->s + start; p->name_len = (size_t)(p->pos - start); p->tok = T_NAME;
+    if (p->graph && !(s[p->pos] == '.' && is_alpha(s[p->pos + 1]))) {
+      size_t m = graph_name_len(p->name, p->name_len);
+      p->name_len = m; p->pos = start + (int)m;
+    }
     /* module prefixes: math.sin, cmath.sqrt, np.pi, numpy.log */
     if (s[p->pos] == '.' && ((p->name_len == 4 && (memcmp(p->name, "math", 4) == 0 || memcmp(p->name, "Math", 4) == 0)) ||
                              (p->name_len == 5 && memcmp(p->name, "cmath", 5) == 0) ||
@@ -206,6 +248,9 @@ static void scan(Parser *p) {
   if (u[0] == 0xC3 && u[1] == 0xB7) { p->pos += 2; p->tok = T_DIV; return; }            /* ÷ */
   if (u[0] == 0xC2 && u[1] == 0xB2) { p->pos += 2; p->tok = T_SQ; return; }             /* ² */
   if (u[0] == 0xC2 && u[1] == 0xB3) { p->pos += 2; p->tok = T_CUBE; return; }           /* ³ */
+  if (u[0] == 0xCE && u[1] == 0xB8) { p->pos += 2; p->name = "theta"; p->name_len = 5; p->tok = T_NAME; return; } /* θ */
+  if (u[0] == 0xCF && u[1] == 0x86) { p->pos += 2; p->name = "phi"; p->name_len = 3; p->tok = T_NAME; return; } /* φ */
+  if (u[0] == 0xCF && u[1] == 0x89) { p->pos += 2; p->name = "omega"; p->name_len = 5; p->tok = T_NAME; return; } /* ω */
   if (u[0] == 0xCF && u[1] == 0x80) { p->pos += 2; p->name = "pi"; p->name_len = 2; p->tok = T_NAME; return; } /* π */
   if (u[0] == 0xE2 && u[1] == 0x88 && u[2] == 0x92) { p->pos += 3; p->tok = T_MINUS; return; } /* − */
   if (u[0] == 0xE2 && u[1] == 0x80 && (u[2] == 0x90 || u[2] == 0x91 || u[2] == 0x92 || u[2] == 0x93 || u[2] == 0x94 || u[2] == 0x95)) { p->pos += 3; p->tok = T_MINUS; return; } /* ‐ ‑ ‒ – — ― */
@@ -261,29 +306,36 @@ static void next_token(Parser *p) {
   next(p);
 }
 
-static cplx expression(Parser *p);
-static cplx unary(Parser *p);
-/* keep a real value's imaginary part +0 (never -0) so branch cuts behave: ln(-1) = +i*pi */
-static cplx nz(cplx v) { double im = cimag(v); return im == 0.0 ? CMPLX(creal(v), 0.0) : v; }
+static void expression(Parser *p);
+static void unary(Parser *p);
+static void postfix(Parser *p);
 
-static cplx call_function(Parser *p, const psc_function *f, int name_pos) {
+static void emit(Parser *p, int op, int pos) {
+  psc_prog *g = p->prog;
+  if (p->st->err) return;
+  if (g->len >= g->cap) { fail(p, PSC_ERR_TOO_COMPLEX, pos, "Expression too complex"); return; }
+  psc_ins *in = &g->code[g->len++];
+  in->op = (unsigned char)op; in->n = 0; in->pos = pos; in->u.v = 0;
+}
+static void emit_num(Parser *p, cplx v, int pos) { emit(p, OP_NUM, pos); if (!p->st->err) p->prog->code[p->prog->len - 1].u.v = v; }
+
+static void call_function(Parser *p, const psc_function *f, int name_pos) {
   /* current token is '(' */
   next_token(p);
-  int base = p->arg_top, n = 0;
+  int n = 0;
   if (p->tok != T_RP) {
     for (;;) {
-      cplx v = expression(p);
-      if (p->st->err) { p->arg_top = base; return 0; }
-      if (p->arg_top >= ARG_STACK) { fail(p, PSC_ERR_TOO_COMPLEX, p->tok_pos, "Too many arguments"); p->arg_top = base; return 0; }
-      p->args[p->arg_top++] = v; n++;
+      expression(p);
+      if (p->st->err) return;
+      if (n >= 255) { fail(p, PSC_ERR_TOO_COMPLEX, p->tok_pos, "Too many arguments"); return; }
+      n++;
       if (p->tok == T_COMMA) { next_token(p); continue; }
       break;
     }
   }
   if (p->tok != T_RP) {
-    p->arg_top = base;
-    if (p->tok == T_END) return fail(p, PSC_ERR_PAREN, name_pos, "Mismatched parentheses");
-    return fail(p, PSC_ERR_SYNTAX, p->tok_pos, "Invalid expression");
+    if (p->tok == T_END) { fail(p, PSC_ERR_PAREN, name_pos, "Mismatched parentheses"); return; }
+    fail(p, PSC_ERR_SYNTAX, p->tok_pos, "Invalid expression"); return;
   }
   next_token(p);
   if (n < f->min_args || (f->max_args >= 0 && n > f->max_args)) {
@@ -291,21 +343,17 @@ static cplx call_function(Parser *p, const psc_function *f, int name_pos) {
     if (f->min_args == f->max_args) snprintf(msg, sizeof msg, "%s needs %d argument%s", f->name, f->min_args, f->min_args == 1 ? "" : "s");
     else if (f->max_args < 0) snprintf(msg, sizeof msg, "%s needs at least %d argument%s", f->name, f->min_args, f->min_args == 1 ? "" : "s");
     else snprintf(msg, sizeof msg, "%s needs %d to %d arguments", f->name, f->min_args, f->max_args);
-    p->arg_top = base;
     fail(p, PSC_ERR_ARGS, name_pos, msg);
-    return 0;
+    return;
   }
-  cplx r = f->fn(p->args + base, n, p->st);
-  p->arg_top = base;
-  if (p->st->err && p->st->pos < 0) p->st->pos = name_pos;
-  return r;
+  emit(p, OP_CALL, name_pos);
+  if (!p->st->err) { p->prog->code[p->prog->len - 1].u.f = f; p->prog->code[p->prog->len - 1].n = (unsigned char)n; }
 }
 
-static cplx postfix(Parser *p);
-static cplx primary(Parser *p) {
-  if (p->st->err) return 0;
-  if (p->tok == T_NUM) { double v = p->num; next_token(p); return v; }
-  if (p->tok == T_IMAG) { double v = p->num; next_token(p); return v * I; }
+static void primary(Parser *p) {
+  if (p->st->err) return;
+  if (p->tok == T_NUM) { double v = p->num; int pos = p->tok_pos; next_token(p); emit_num(p, v, pos); return; }
+  if (p->tok == T_IMAG) { double v = p->num; int pos = p->tok_pos; next_token(p); emit_num(p, v * I, pos); return; }
   if (p->tok == T_NAME) {
     const char *nm = p->name; size_t len = p->name_len; int pos = p->tok_pos;
     int was_radical = p->radical;
@@ -315,136 +363,190 @@ static cplx primary(Parser *p) {
     if (f) {
       if (p->tok != T_LP && (was_radical || ((len == 4 && memcmp(nm, "sqrt", 4) == 0) || (len == 4 && memcmp(nm, "cbrt", 4) == 0))) &&
           (p->tok == T_NUM || p->tok == T_IMAG || p->tok == T_NAME || p->tok == T_LP)) {
-        cplx arg = postfix(p);            /* √3, √ 3, sqrt 9, ∛8 */
-        if (p->st->err) return 0;
-        cplx one = arg;
-        cplx r = f->fn(&one, 1, p->st);
-        if (p->st->err && p->st->pos < 0) p->st->pos = pos;
-        return r;
+        postfix(p);            /* √3, √ 3, sqrt 9, ∛8 */
+        if (p->st->err) return;
+        emit(p, OP_CALL, pos);
+        if (!p->st->err) { p->prog->code[p->prog->len - 1].u.f = f; p->prog->code[p->prog->len - 1].n = 1; }
+        return;
       }
       if (p->tok != T_LP) {
         char msg[120]; snprintf(msg, sizeof msg, "%s needs parentheses: %s(...)", f->name, f->name);
-        return fail(p, PSC_ERR_SYNTAX, pos, msg);
+        fail(p, PSC_ERR_SYNTAX, pos, msg); return;
       }
-      return call_function(p, f, pos);
+      call_function(p, f, pos); return;
     }
-    if (len == 1 && nm[0] == 'i') return I;
-    if (len == 3 && memcmp(nm, "Ans", 3) == 0) return psc_ans;
+    if (len == 1 && nm[0] == 'i') { emit_num(p, I, pos); return; }
+    if (len == 3 && memcmp(nm, "Ans", 3) == 0) { emit(p, OP_ANS, pos); return; }
+    if (p->graph && ((len == 1 && nm[0] != 'e') || psc_is_reserved_var(nm, len))) {
+      int k = psc_sym_intern(nm, len);
+      if (k < 0) { fail(p, PSC_ERR_TOO_COMPLEX, pos, "Too many variables"); return; }
+      emit(p, OP_SYM, pos);
+      if (!p->st->err) p->prog->code[p->prog->len - 1].u.sym = k;
+      return;
+    }
     const psc_constant *c = psc_find_constant(nm, len);
-    if (c) return c->value;
+    if (c) { emit_num(p, c->value, pos); return; }
     char msg[120]; snprintf(msg, sizeof msg, "Unknown name '%.*s'", (int)(len > 40 ? 40 : len), nm);
-    return fail(p, PSC_ERR_SYNTAX, pos, msg);
+    fail(p, PSC_ERR_SYNTAX, pos, msg); return;
   }
   if (p->tok == T_LP) {
     int open_pos = p->tok_pos;
     next_token(p);
-    if (p->tok == T_RP) return fail(p, PSC_ERR_SYNTAX, p->tok_pos, "Empty parentheses");
-    cplx v = expression(p);
-    if (p->st->err) return 0;
+    if (p->tok == T_RP) { fail(p, PSC_ERR_SYNTAX, p->tok_pos, "Empty parentheses"); return; }
+    expression(p);
+    if (p->st->err) return;
     if (p->tok != T_RP) {
-      if (p->tok == T_END) return fail(p, PSC_ERR_PAREN, open_pos, "Mismatched parentheses");
-      return fail(p, PSC_ERR_SYNTAX, p->tok_pos, "Invalid expression");
+      if (p->tok == T_END) { fail(p, PSC_ERR_PAREN, open_pos, "Mismatched parentheses"); return; }
+      fail(p, PSC_ERR_SYNTAX, p->tok_pos, "Invalid expression"); return;
     }
     next_token(p);
-    return v;
+    return;
   }
-  if (p->tok == T_RP) return fail(p, PSC_ERR_PAREN, p->tok_pos, "Mismatched parentheses");
-  return fail(p, PSC_ERR_SYNTAX, p->tok_pos, "Invalid expression");
+  if (p->tok == T_RP) { fail(p, PSC_ERR_PAREN, p->tok_pos, "Mismatched parentheses"); return; }
+  fail(p, PSC_ERR_SYNTAX, p->tok_pos, "Invalid expression");
 }
 
-static cplx postfix(Parser *p) {
-  cplx v = primary(p);
+static void postfix(Parser *p) {
+  primary(p);
   while (!p->st->err) {
-    if (p->tok == T_FACT) { int pos = p->tok_pos; next_token(p); v = psc_factorial(v, p->st); if (p->st->err && p->st->pos < 0) p->st->pos = pos; }
-    else if (p->tok == T_SQ) { next_token(p); v = v * v; }
-    else if (p->tok == T_CUBE) { next_token(p); v = v * v * v; }
-    else if (p->tok == T_INV) {
-      int pos = p->tok_pos; next_token(p);
-      if (v == 0) return fail(p, PSC_ERR_DIV_ZERO, pos, "Cannot divide by zero");
-      v = 1.0 / v;
-    } else break;
+    if (p->tok == T_FACT) { int pos = p->tok_pos; next_token(p); emit(p, OP_FACT, pos); }
+    else if (p->tok == T_SQ) { int pos = p->tok_pos; next_token(p); emit(p, OP_SQ, pos); }
+    else if (p->tok == T_CUBE) { int pos = p->tok_pos; next_token(p); emit(p, OP_CUBE, pos); }
+    else if (p->tok == T_INV) { int pos = p->tok_pos; next_token(p); emit(p, OP_INV, pos); }
+    else break;
   }
-  return v;
 }
 
-static cplx power(Parser *p) {
-  cplx base = postfix(p);
-  if (p->st->err) return 0;
+static void power(Parser *p) {
+  postfix(p);
+  if (p->st->err) return;
   if (p->tok == T_POW || p->tok == T_ANGLE) {
     TokType op = p->tok; int pos = p->tok_pos;
     next_token(p);
-    cplx e = unary(p);
-    if (p->st->err) return 0;
-    cplx r;
-    if (op == T_POW) r = psc_pow(base, e, p->st);
-    else {
-      if (cimag(base) != 0 || cimag(e) != 0) return fail(p, PSC_ERR_DOMAIN, pos, "Polar form needs real magnitude and angle");
-      r = psc_polar(creal(base), creal(e), p->st);
-    }
-    if (p->st->err && p->st->pos < 0) p->st->pos = pos;
-    return r;
+    unary(p);
+    if (p->st->err) return;
+    emit(p, op == T_POW ? OP_POW : OP_ANGLE, pos);
   }
-  return base;
 }
 
-static cplx unary(Parser *p) {
-  if (p->st->err) return 0;
-  if (++p->depth > PSC_MAX_DEPTH) return fail(p, PSC_ERR_TOO_COMPLEX, p->tok_pos, "Expression too complex");
-  cplx v;
-  if (p->tok == T_MINUS) { next_token(p); v = unary(p); v = nz(CMPLX(-creal(v), -cimag(v))); }
-  else if (p->tok == T_PLUS) { next_token(p); v = unary(p); }
-  else v = power(p);
+static void unary(Parser *p) {
+  if (p->st->err) return;
+  if (++p->depth > PSC_MAX_DEPTH) { fail(p, PSC_ERR_TOO_COMPLEX, p->tok_pos, "Expression too complex"); return; }
+  if (p->tok == T_MINUS) { int pos = p->tok_pos; next_token(p); unary(p); emit(p, OP_NEG, pos); }
+  else if (p->tok == T_PLUS) { next_token(p); unary(p); }
+  else power(p);
   p->depth--;
-  return v;
 }
 
-static cplx term(Parser *p) {
-  cplx v = unary(p);
+static void term(Parser *p) {
+  unary(p);
   while (!p->st->err && (p->tok == T_MUL || p->tok == T_DIV)) {
     TokType op = p->tok; int pos = p->tok_pos;
     next_token(p);
-    cplx r = unary(p);
-    if (p->st->err) return 0;
-    if (op == T_MUL) v = nz(v * r);
-    else {
-      if (r == 0) return fail(p, PSC_ERR_DIV_ZERO, pos, "Cannot divide by zero");
-      if (cimag(v) == 0 && cimag(r) == 0) v = creal(v) / creal(r);
-      else v = nz(v / r);
-    }
+    unary(p);
+    if (p->st->err) return;
+    emit(p, op == T_MUL ? OP_MUL : OP_DIV, pos);
   }
-  return v;
 }
 
-static cplx expression(Parser *p) {
-  if (++p->depth > PSC_MAX_DEPTH) return fail(p, PSC_ERR_TOO_COMPLEX, p->tok_pos, "Expression too complex");
-  cplx v = term(p);
+static void expression(Parser *p) {
+  if (++p->depth > PSC_MAX_DEPTH) { fail(p, PSC_ERR_TOO_COMPLEX, p->tok_pos, "Expression too complex"); return; }
+  term(p);
   while (!p->st->err && (p->tok == T_PLUS || p->tok == T_MINUS)) {
-    TokType op = p->tok;
+    TokType op = p->tok; int pos = p->tok_pos;
     next_token(p);
-    cplx r = term(p);
-    if (p->st->err) return 0;
-    v = nz((op == T_PLUS) ? v + r : v - r);
+    term(p);
+    if (p->st->err) return;
+    emit(p, op == T_PLUS ? OP_ADD : OP_SUB, pos);
   }
   p->depth--;
-  return v;
 }
 
-static Parser g_parser; /* large argument stack: keep it off the C stack */
+/* ---------- evaluation of a compiled program ---------- */
+static cplx g_stack[PSC_MAX_INS + 8];
+/* keep a real value's imaginary part +0 (never -0) so branch cuts behave: ln(-1) = +i*pi */
+static cplx nz(cplx v) { double im = cimag(v); return im == 0.0 ? CMPLX(creal(v), 0.0) : v; }
+#define RFAIL(code, where, msg) do { if (!st->err) { psc_fail(st, code, "%s", msg); st->pos = (where); } return 0; } while (0)
 
-cplx psc_parse(const char *expr, psc_status *st) {
+cplx psc_run(const psc_ins *code, int len, psc_status *st) {
+  cplx *sp = g_stack; /* points one past the top */
+  for (int k = 0; k < len; k++) {
+    const psc_ins *in = &code[k];
+    switch (in->op) {
+      case OP_NUM: *sp++ = in->u.v; break;
+      case OP_SYM: *sp++ = psc_sym_vals[in->u.sym]; break;
+      case OP_ANS: *sp++ = psc_ans; break;
+      case OP_NEG: { cplx v = sp[-1]; sp[-1] = nz(CMPLX(-creal(v), -cimag(v))); break; }
+      case OP_ADD: sp--; sp[-1] = nz(sp[-1] + sp[0]); break;
+      case OP_SUB: sp--; sp[-1] = nz(sp[-1] - sp[0]); break;
+      case OP_MUL: sp--; sp[-1] = nz(sp[-1] * sp[0]); break;
+      case OP_DIV: {
+        sp--; cplx v = sp[-1], r = sp[0];
+        if (r == 0) RFAIL(PSC_ERR_DIV_ZERO, in->pos, "Cannot divide by zero");
+        if (cimag(v) == 0 && cimag(r) == 0) sp[-1] = creal(v) / creal(r); else sp[-1] = nz(v / r);
+        break;
+      }
+      case OP_POW: sp--; sp[-1] = psc_pow(sp[-1], sp[0], st); if (st->err) { if (st->pos < 0) st->pos = in->pos; return 0; } break;
+      case OP_ANGLE: {
+        sp--; cplx b = sp[-1], e = sp[0];
+        if (cimag(b) != 0 || cimag(e) != 0) RFAIL(PSC_ERR_DOMAIN, in->pos, "Polar form needs real magnitude and angle");
+        sp[-1] = psc_polar(creal(b), creal(e), st);
+        if (st->err) { if (st->pos < 0) st->pos = in->pos; return 0; }
+        break;
+      }
+      case OP_FACT: sp[-1] = psc_factorial(sp[-1], st); if (st->err) { if (st->pos < 0) st->pos = in->pos; return 0; } break;
+      case OP_SQ: sp[-1] = sp[-1] * sp[-1]; break;
+      case OP_CUBE: sp[-1] = sp[-1] * sp[-1] * sp[-1]; break;
+      case OP_INV: if (sp[-1] == 0) RFAIL(PSC_ERR_DIV_ZERO, in->pos, "Cannot divide by zero"); sp[-1] = 1.0 / sp[-1]; break;
+      case OP_CALL: {
+        int n = in->n; sp -= n;
+        cplx r = in->u.f->fn(sp, n, st);
+        if (st->err) { if (st->pos < 0) st->pos = in->pos; return 0; }
+        *sp++ = r;
+        break;
+      }
+      default: RFAIL(PSC_ERR_SYNTAX, in->pos, "Invalid program");
+    }
+  }
+  return sp > g_stack ? sp[-1] : 0;
+}
+
+static Parser g_parser;
+
+int psc_compile(const char *expr, int graph, psc_prog *prog, psc_status *st) {
   Parser *p = &g_parser;
   memset(st, 0, sizeof *st); st->pos = -1;
-  p->s = expr; p->pos = 0; p->depth = 0; p->arg_top = 0; p->st = st;
+  prog->len = 0;
+  p->s = expr; p->pos = 0; p->depth = 0; p->arg_top = 0; p->st = st; p->prog = prog; p->graph = graph;
   p->prev_end = 0; p->prev_func = 0; p->func_depth = 0; p->fsp = 0; p->pending_rescan = 0; p->tok = T_END; p->radical = 0;
-  if (!expr) { psc_fail(st, PSC_ERR_EMPTY, "Empty expression"); st->pos = 0; return 0; }
-  if (strlen(expr) > PSC_MAX_INPUT) { psc_fail(st, PSC_ERR_TOO_COMPLEX, "Expression too long"); st->pos = 0; return 0; }
+  if (!expr) { psc_fail(st, PSC_ERR_EMPTY, "Empty expression"); st->pos = 0; return st->err; }
+  if (strlen(expr) > PSC_MAX_INPUT) { psc_fail(st, PSC_ERR_TOO_COMPLEX, "Expression too long"); st->pos = 0; return st->err; }
   next_token(p);
-  if (p->tok == T_END) { psc_fail(st, PSC_ERR_EMPTY, "Empty expression"); st->pos = 0; return 0; }
-  cplx v = expression(p);
+  if (p->tok == T_END) { psc_fail(st, PSC_ERR_EMPTY, "Empty expression"); st->pos = 0; return st->err; }
+  expression(p);
   if (!st->err && p->tok != T_END) {
     if (p->tok == T_RP) fail(p, PSC_ERR_PAREN, p->tok_pos, "Mismatched parentheses");
     else fail(p, PSC_ERR_SYNTAX, p->tok_pos, "Invalid expression");
   }
+  if (st->err && st->pos < 0) st->pos = 0;
+  return st->err;
+}
+
+static psc_ins g_calc_code[PSC_MAX_INS];
+static psc_prog g_calc = { g_calc_code, 0, PSC_MAX_INS };
+
+cplx psc_parse(const char *expr, psc_status *st) {
+  if (psc_compile(expr, 0, &g_calc, st)) {
+    /* v0.2 evaluated while parsing: an error raised by an operation that ran
+       before the syntax error was found wins. Re-run the emitted prefix. */
+    if (st->err == PSC_ERR_SYNTAX || st->err == PSC_ERR_PAREN || st->err == PSC_ERR_ARGS || st->err == PSC_ERR_TOO_COMPLEX) {
+      psc_status rs; memset(&rs, 0, sizeof rs); rs.pos = -1;
+      psc_run(g_calc.code, g_calc.len, &rs);
+      if (rs.err) { if (rs.pos < 0) rs.pos = 0; *st = rs; }
+    }
+    return 0;
+  }
+  cplx v = psc_run(g_calc.code, g_calc.len, st);
   if (!st->err) v = psc_finish(v, st);
   if (st->err && st->pos < 0) st->pos = 0;
   return st->err ? 0 : v;

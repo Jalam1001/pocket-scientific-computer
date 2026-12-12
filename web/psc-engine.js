@@ -29,6 +29,37 @@ export async function loadEngine(createPscEngine, options = {}) {
     units: () => JSON.parse(w("psc_units_json", "string", [])()),
     functions: () => JSON.parse(w("psc_functions_json", "string", [])()),
   };
+  // ---- v0.3 graphing (compiled functions, sampling, analysis; all in C) ----
+  const H = () => M.HEAPF64;
+  const bufPtr = w("psc_buf_ptr", "number", [])() >> 3;
+  const cCompile = w("psc_fx_compile", "number", ["number", "string"]);
+  const cSyms = w("psc_fx_symbols", "string", ["number"]);
+  const gErr = w("psc_graph_error", "number", []), gPos = w("psc_graph_error_pos", "number", []), gDetail = w("psc_graph_error_detail", "string", []);
+  const cPlot = w("psc_plot", "number", Array(12).fill("number"));
+  const cSample = w("psc_sample", "number", Array(7).fill("number"));
+  const cAuto = w("psc_autoscale", "number", Array(6).fill("number"));
+  const cAnalyze = w("psc_analyze", "number", Array(6).fill("number"));
+  api.graph = {
+    compile(slot, expr) {
+      const e = cCompile(slot, expr);
+      return e ? { ok: false, err: gErr(), pos: gPos(), detail: gDetail() } : { ok: true, symbols: JSON.parse(cSyms(slot)) };
+    },
+    sym: w("psc_sym_index", "number", ["string"]),
+    set: w("psc_sym_set", null, ["number", "number"]),
+    get: w("psc_sym_get", "number", ["number"]),
+    eval: w("psc_fx_eval", "number", ["number", "number", "number"]),
+    fullTurn: w("psc_full_turn", "number", []),
+    plot(kind, a, b, sym, t0, t1, x0, x1, y0, y1, wpx, hpx) { const n = cPlot(kind, a, b, sym, t0, t1, x0, x1, y0, y1, wpx, hpx); return H().subarray(bufPtr, bufPtr + 2 * n); },
+    sample(kind, a, b, sym, t0, t1, n) { const m = cSample(kind, a, b, sym, t0, t1, n); return H().slice(bufPtr, bufPtr + 3 * m); },
+    autoscale(kind, a, b, sym, t0, t1) { return cAuto(kind, a, b, sym, t0, t1) ? Array.from(H().subarray(bufPtr, bufPtr + 4)) : null; },
+    analyze(a, b, sym, x0, x1, what) {
+      const n = cAnalyze(a, b, sym, x0, x1, what), h = H(), out = [], T = [null, "root", "min", "max", "intersection"];
+      for (let k = 0; k < n; k++) out.push({ type: T[h[bufPtr + 3 * k]], x: h[bufPtr + 3 * k + 1], y: h[bufPtr + 3 * k + 2] });
+      return out;
+    },
+    ir: (expr, graph) => JSON.parse(w("psc_ir_json", "string", ["string", "number"])(expr, graph ? 1 : 0)),
+    memoryBytes: () => M.HEAPF64.buffer.byteLength,
+  };
   api.loadMs = (globalThis.performance || Date).now() - t0;
   return api;
 }

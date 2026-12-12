@@ -1,0 +1,43 @@
+# Pocket Scientific Computer - programmatic interfaces (v0.3)
+
+All mathematics runs in the C engine (compiled to WebAssembly for the website, PWA and APK). There are three layers:
+
+1. **C API** (engine/include/psc_engine.h, engine/src/graph.c): evaluation, compiled function slots, sampling, analysis.
+2. **JS binding** (web/psc-engine.js): \`engine.evaluate()\`, \`engine.graph.*\`. It only marshals numbers and strings.
+3. **JSON API** (web/psc-api.js): one function, \`call(request) -> response\`, plain JSON in and out. In the app it is \`window.pscApi\`. It is the intended entry point for scripts and future AI agents.
+
+## JSON API
+
+Every request has an \`op\`. Every response has \`ok\`; errors give \`detail\` and, for parse errors, \`error\` (code) and \`pos\` (byte offset).
+
+| op | request fields | response |
+|---|---|---|
+| \`info\` | - | version, ops, functions, constants |
+| \`evaluate\` | \`expr\` (calculator syntax) | \`text\`, \`re\`, \`im\` |
+| \`compile\` | \`expr\`, \`var\` (default x) | \`variables\`, \`parameters\` |
+| \`ir\` | \`expr\`, \`graph\` (default true) | postfix program \`code: [{op, ...}]\` |
+| \`eval\` | \`expr\`, \`at\` (number or list), \`params\`, \`var\`, \`angle\` | \`values\` (null = undefined) |
+| \`sample\` | \`kind\`, \`expr\` or \`x\`,\`y\`, \`range\`, \`n\`, \`params\` | \`columns\`, \`points: [[t,x,y]]\` |
+| \`plot\` | as sample plus \`view: {x:[..], y:[..]}\`, \`width\`, \`height\` | \`segments\`: polylines; breaks at discontinuities and undefined values |
+| \`analyze\` | \`expr\`, \`range\`, optional \`with\` (second function), \`params\` | \`points: [{type: root|min|max|intersection, x, y}]\` |
+| \`autoscale\` | as sample | \`x\`, \`y\` ranges |
+
+\`kind\` is \`cartesian\` (variable x), \`parametric\` (x(t), y(t)) or \`polar\` (r(theta)). \`angle\` is \`"deg"\` or \`"rad"\`. \`params\` is \`{"A": 2, "w": 3}\`.
+
+Example:
+
+    pscApi({op: "analyze", expr: "x^2", with: "2*x+3", range: [-10, 10]})
+    -> {ok: true, points: [{type: "intersection", x: -1, y: 1}, {type: "intersection", x: 3, y: 9}]}
+
+## Expression IR
+
+The parser compiles text into a postfix program (\`psc_prog\`): instructions \`num\`, \`var\`, \`ans\`, \`neg\`, \`add\`, \`sub\`, \`mul\`, \`div\`, \`pow\`, \`angle\`, \`fact\`, \`sq\`, \`cube\`, \`inv\`, \`call(fn, n)\`, each with the source byte offset. Calculator results are compile + run once; graphs compile once and run thousands of times with new variable values. Future front ends (LaTeX, math OCR, LLM-generated instructions) should produce the canonical text syntax or this IR (\`op: "ir"\` shows it); none is implemented in v0.3.
+
+## C graph API (graph.c)
+
+\`psc_fx_compile(slot, expr)\` (16 slots; graph mode), \`psc_fx_symbols(slot)\`, \`psc_sym_index(name)\`, \`psc_sym_set(k, v)\`, \`psc_fx_eval(slot, sym, t)\`,
+\`psc_plot(kind, a, b, sym, t0, t1, x0, x1, y0, y1, wpx, hpx)\` (adaptive, pen-up NaN pairs), \`psc_sample(...)\`, \`psc_autoscale(...)\`, \`psc_analyze(a, b, sym, x0, x1, what)\`, \`psc_ir_json(expr, graph)\`, \`psc_full_turn()\`. Results go to a shared buffer (\`psc_buf_ptr\`).
+
+## Parameter model
+
+Every free identifier in a graph expression is a named symbol in one table shared by all functions (A in two functions is the same parameter). The plot variable (x, t or theta) is chosen per function; all other symbols are parameters with a value (default 1) and, in the UI, a slider with editable min, max and step.

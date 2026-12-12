@@ -37,6 +37,11 @@ functional, independently testable and publicly accessible.
 - **PASTE** (v0.2.2) puts an expression from the clipboard into the expression field; long-press paste and Ctrl+V work too. Press **=** to evaluate. If clipboard access is blocked, or you long-press the display, a paste dialog opens: long-press in its box, choose Paste, then OK (v0.2.3).
 - Implied multiplication and pasted formats are accepted by the engine: `2π`, `3(4+1)`, `2sin(30)`, `2**3`, `math.sqrt(16)`, `√3`, `1,234.5`, full-width digits, a trailing `=`. Implied multiplication has the same precedence as × and ÷, left to right (`1/2π` = (1/2)π), and binds looser than ^. See docs/ENGINE.md.
 
+### GRAPH mode (v0.3)
+- Tap **GRAPH**: plot y = f(x), parametric x(t), y(t) and polar r(theta) curves, several at once.
+- Parameters (e.g. A, w, p in Asin(wx+p)) get sliders; pinch to zoom, drag to pan, TRACE to read coordinates, POINTS for roots, extrema and intersections, AUTO/RESET, full screen, PNG and CSV export.
+- 8 built-in examples under EXAMPLES. Details: docs/GRAPH.md. Programmatic JSON API: docs/API.md.
+
 ## Architecture
 
     engine/include/psc_engine.h   public C API

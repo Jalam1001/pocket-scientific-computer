@@ -78,3 +78,7 @@ Complex: `a+bi` or `r∠θ` (θ in the current angle unit); parts smaller than 1
 from Python's math/cmath/statistics as an independent reference). Numeric checks use relative
 tolerance 1e-12 (absolute 1e-15 when the expected value is 0); unit conversions 1e-11.
 Cross-format equivalence (`compare_dumps.mjs`): same error code and values within 1e-12 relative.
+
+## v0.3: compiled expressions and graphing
+The parser compiles to a postfix program (psc_prog) evaluated by psc_run() with variable bindings; calculator evaluation is compile + run once and
+reproduces v0.2 results and error order exactly. Graph mode, sampling, analysis and the IR are described in docs/GRAPH.md and docs/API.md.

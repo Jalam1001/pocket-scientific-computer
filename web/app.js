@@ -1,4 +1,4 @@
-// Pocket Scientific Computer - user interface (v0.2)
+// Pocket Scientific Computer - user interface (v0.3: calculator + GRAPH mode in graph.js)
 // UI only: every calculation, conversion and number format is done by the C
 // engine compiled to WebAssembly (engine/psc_engine.wasm via psc-engine.js).
 import { loadEngine } from "./psc-engine.js";
@@ -28,6 +28,7 @@ async function initEngine() {
     applySettings();
     setStatus("WASM engine v" + engine.version);
     render();
+    initGraphMode();
   } catch (e) {
     setStatus("Engine failed to load: " + e, true);
   }
@@ -226,6 +227,8 @@ document.addEventListener("keydown", (ev) => {
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
   if (!$("sheet").hidden) { if (ev.key === "Escape") closeSheet(); return; }
   if (!pasteDialog.hidden) { if (ev.key === "Escape") closePasteDialog(); return; }
+  if (app.classList.contains("graphing")) return;
+  if (ev.target !== exprEl && /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName || "")) return;
   const inField = document.activeElement === exprEl;
   if (ev.key === "Enter" || ev.key === "=") { ev.preventDefault(); return evaluate(); }
   if (ev.key === "Escape") { ev.preventDefault(); return press("clear"); }
@@ -366,8 +369,10 @@ $("pasteBtn").onclick = async () => {
 // keyboard's clipboard suggestions offer Paste even when the Clipboard API is
 // blocked or long-press on the LCD has no editable target.
 const pasteDialog = $("pasteDialog"), pasteArea = $("pasteArea");
-function openPasteDialog() {
+let pasteTarget = null;
+function openPasteDialog(target) {
   if (!engine) return;
+  pasteTarget = typeof target === "function" ? target : null;
   pasteArea.value = "";
   pasteDialog.hidden = false;
   pasteArea.focus({ preventScroll: true });
@@ -379,7 +384,8 @@ function closePasteDialog() {
 $("pasteOk").onclick = () => {
   const t = pasteArea.value;
   closePasteDialog();
-  if (t.trim()) insertPasted(t);
+  if (t.trim()) { if (pasteTarget) pasteTarget(t); else insertPasted(t); }
+  pasteTarget = null;
 };
 $("pasteCancel").onclick = closePasteDialog;
 pasteDialog.addEventListener("click", (e) => { if (e.target === pasteDialog) closePasteDialog(); });
@@ -417,6 +423,23 @@ exprEl.addEventListener("paste", (ev) => {
   ev.preventDefault();
   insertPasted(t);
 });
+
+// ---------- GRAPH mode (v0.3) ----------
+let graphUi = null;
+function initGraphMode() {
+  import("./graph.js").then((m) => {
+    graphUi = m.initGraph(engine, { readClipboard, openPasteDialog, toast });
+    if (location.hash === "#graph") setGraph(true);
+  }).catch((e) => console.warn("graph module failed", e));
+}
+function setGraph(on) {
+  if (!graphUi) return;
+  app.classList.toggle("graphing", on);
+  $("graphToggle").setAttribute("aria-pressed", String(on));
+  $("graphToggle").textContent = on ? "CALC" : "GRAPH";
+  if (on) graphUi.show(); else { graphUi.hide(); app.classList.remove("gfull"); }
+}
+$("graphToggle").onclick = () => setGraph(!app.classList.contains("graphing"));
 
 // ---------- PWA ----------
 const isNativeApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());

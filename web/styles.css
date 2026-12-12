@@ -33,6 +33,8 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action
 .tkey { background: linear-gradient(#30353b, #262a2f); border: 1px solid #3b4148; color: #cfd6dd; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em;
   padding: 7px 12px; border-radius: 6px; box-shadow: 0 2px 0 #0d0f11; }
 .tkey:active { transform: translateY(1px); box-shadow: 0 1px 0 #0d0f11; }
+.gkey { color: #f0d48a; border-color: #6b5a2e; }
+.gkey[aria-pressed="true"] { background: var(--shift); color: #1b1608; }
 .tkey.small { padding: 5px 9px; font-size: 0.68rem; }
 
 .calc { grid-area: calc; min-width: 0; display: flex; flex-direction: column; gap: var(--gap); padding: 0 var(--gap) var(--gap); min-height: 0; }
@@ -169,3 +171,51 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action
   .k.sci { font-size: 1.15rem; }
   .ck { font-size: 0.85rem; min-height: 42px; }
 }
+
+/* ---------- GRAPH mode (v0.3) ---------- */
+.app.graphing .calc { display: none; }
+.app.graphing .history { display: none; }
+.graph { grid-area: calc; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 0 var(--gap) var(--gap); }
+.graph[hidden] { display: none; }
+.gbar { display: grid; grid-template-columns: minmax(0, 1.9fr) repeat(8, minmax(0, 1fr)); gap: 4px; }
+.gbar select { min-width: 0; background: linear-gradient(#2c3137, #24282d); border: 1px solid #353b42; color: #f0d48a; border-radius: 6px; font: 600 clamp(0.6rem, 2.5vw, 0.78rem) "PSC UI", sans-serif; letter-spacing: 0.04em; min-height: 34px; padding: 0 4px; }
+.gbar .ck[aria-pressed="true"] { background: var(--shift); color: #1b1608; border-color: var(--shift); }
+.gmain { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.gplot { position: relative; flex: 1 1 58%; min-height: 180px; border-radius: 10px; overflow: hidden; border: 1px solid #2c3238; background: #12151a; }
+.gplot canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+.gread { position: absolute; left: 6px; bottom: 6px; right: 6px; font: 500 0.8rem "PSC LCD", monospace; background: rgba(18, 21, 26, 0.85); padding: 4px 8px; border-radius: 6px; display: flex; flex-wrap: wrap; gap: 4px 12px; pointer-events: none; }
+.gside { flex: 1 1 42%; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; user-select: text; -webkit-user-select: text; }
+.frow { display: grid; grid-template-columns: 26px auto minmax(0, 1fr) 30px; gap: 6px; align-items: start; background: #1f2327; border: 1px solid #2c3238; border-radius: 8px; padding: 5px; }
+.frow.off { opacity: 0.55; }
+.fsw { width: 22px; height: 22px; border-radius: 50%; border: 3px solid; margin-top: 6px; }
+.fk { background: #2b3036; border-radius: 6px; padding: 0 6px; height: 32px; font: 600 0.78rem "PSC LCD", monospace; color: #c9d1da; white-space: nowrap; }
+.fins { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fin { width: 100%; resize: none; overflow: hidden; background: linear-gradient(180deg, var(--lcd), var(--lcd-2)); color: var(--ink); border: 0; border-radius: 6px; padding: 6px 8px; font: 500 1rem/1.3 "PSC LCD", ui-monospace, monospace; min-height: 32px; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.ferr { color: #ff8a80; font-size: 0.78rem; }
+.fdel { background: #2b3036; border-radius: 6px; height: 32px; font-size: 1.1rem; color: #c9d1da; }
+.gadd { display: flex; flex-wrap: wrap; gap: 6px; }
+.ginfo { display: flex; flex-wrap: wrap; gap: 4px 10px; font: 500 0.78rem "PSC LCD", monospace; color: #c9d1da; }
+.ginfo .gm i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+.ginfo .dim { color: var(--muted); }
+.ghead { font-size: 0.7rem; letter-spacing: 0.12em; color: var(--muted); margin: 4px 0 0; font-weight: 600; }
+.prow { display: grid; grid-template-columns: 3.2em 4.6em minmax(0, 1fr); gap: 4px 8px; align-items: center; background: #1f2327; border-radius: 8px; padding: 4px 8px; }
+.pname { font: 600 1rem "PSC LCD", monospace; color: #f0d48a; }
+.pval { font: 500 0.9rem "PSC LCD", monospace; color: #e6e9ec; text-align: right; }
+.prow input[type="range"] { width: 100%; accent-color: var(--shift); min-height: 30px; }
+.plims { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.pnum, .granges input { min-width: 0; width: 100%; background: #2a2f35; color: #eef1f4; border: 1px solid #3b4249; border-radius: 6px; padding: 4px 6px; font: 500 0.8rem "PSC LCD", monospace; }
+.granges { display: grid; gap: 4px; font: 600 0.72rem "PSC UI", sans-serif; color: var(--muted); }
+.granges label { display: grid; grid-template-columns: 2.4em minmax(0, 1fr) auto minmax(0, 1fr); gap: 4px; align-items: center; }
+.gexp-img { max-width: 100%; border-radius: 8px; user-select: auto; -webkit-user-select: auto; -webkit-touch-callout: default; }
+.gexp-text { width: 100%; min-height: 40vh; font: 0.75rem "PSC LCD", monospace; background: #2a2f35; color: #eef1f4; border-radius: 8px; user-select: text; -webkit-user-select: text; }
+.app.gfull .topbar, .app.gfull .gside { display: none; }
+.app.gfull { grid-template-rows: 0 minmax(0, 1fr); }
+@media (orientation: landscape) {
+  .gmain { flex-direction: row; }
+  .gplot { flex: 1.7 1 0; min-height: 0; }
+  .gside { flex: 1 1 0; max-width: 440px; }
+}
+@media (min-width: 1000px), (orientation: landscape) and (min-width: 900px) and (min-height: 560px) {
+  .app.graphing { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "calc"; }
+}
+@media (max-width: 480px) { .app .model { display: none; } }

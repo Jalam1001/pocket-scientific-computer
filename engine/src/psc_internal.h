@@ -69,4 +69,23 @@ cplx psc_parse(const char *expr, psc_status *st);
 const char *psc_format_real_mode(double v, int fmt, int digits, char *buf, size_t n);
 const char *psc_format_value(cplx z, char *buf, size_t n);
 
+/* v0.3 compiled programs (parser.c) */
+#define PSC_MAX_INS 4096
+enum { OP_NUM, OP_SYM, OP_ANS, OP_NEG, OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_POW, OP_ANGLE,
+       OP_FACT, OP_SQ, OP_CUBE, OP_INV, OP_CALL };
+typedef struct {
+  unsigned char op, n;   /* opcode, argument count for OP_CALL */
+  int pos;               /* byte offset in the source, for error messages */
+  union { cplx v; const psc_function *f; int sym; } u;
+} psc_ins;
+typedef struct { psc_ins *code; int len, cap; } psc_prog;
+int psc_compile(const char *expr, int graph, psc_prog *prog, psc_status *st);
+cplx psc_run(const psc_ins *code, int len, psc_status *st);
+int psc_is_reserved_var(const char *nm, size_t len);
+
+/* graph.c - variable / parameter symbol table shared by all compiled functions */
+#define PSC_MAX_SYMS 64
+extern cplx psc_sym_vals[PSC_MAX_SYMS];
+int psc_sym_intern(const char *name, size_t len);
+
 #endif

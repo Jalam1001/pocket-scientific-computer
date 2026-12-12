@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.0 - 2026-12-11 - Graphing calculator
+- New GRAPH mode: cartesian, parametric and polar curves (up to 7), legend, grid, axis labels; pinch-zoom, pan, wheel zoom; trace; roots, extrema and intersections; autoscale, reset, full screen; PNG and CSV export; DEG/RAD; editable x, y and t/theta ranges.
+- Parameters detected automatically with sliders (editable min, max, step) and live updates; shared parameter model (docs/API.md).
+- 8 built-in examples.
+- Engine: the parser now compiles to a postfix IR that is evaluated with variable bindings (compile once, evaluate many times); calculator results are unchanged (all 432 v0.1/v0.2 cases pass). New graph.c: adaptive sampling with discontinuity detection, autoscale, roots, extrema, intersections. Graph-mode tokenization splits letter runs into known names and single-letter variables (docs/GRAPH.md).
+- JSON-in/JSON-out API layer (web/psc-api.js, window.pscApi).
+- Tests: native and WASM graph tests against analytical answers; browser graph test (examples, sliders, trace, pinch/pan, rotation, paste, PNG/CSV export, offline, performance).
+- WASM memory is 8 MB (was 1 MB) for compiled functions and sample buffers.
+- Android: versionCode 6 / versionName 0.3.0, same release key. PWA cache version bumped.
+
 ## v0.2.3 - 2026-12-11 - Easier paste on phones
 - Long-press anywhere on the LCD (result or indicator row) opens a paste dialog with a normal text box, so Android's Paste menu and the keyboard clipboard work.
 - PASTE key opens the paste dialog when clipboard access is denied or unavailable, and does not ask again after a denial in the same session.

@@ -18,6 +18,7 @@
       <div class="brand"><span class="wordmark">POCKET SCIENTIFIC</span><span class="model">PSC-01</span></div>
       <div class="actions">
         <button class="tkey" id="installBtn" hidden>INSTALL</button>
+        <button class="tkey gkey" id="graphToggle" aria-pressed="false">GRAPH</button>
         <button class="tkey" id="historyToggle" aria-controls="history" aria-expanded="false">HISTORY</button>
       </div>
     </header>
@@ -113,6 +114,40 @@
       <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
         <div class="panel-head"><h2 id="sheetTitle"></h2><button class="tkey small" id="sheetClose">CLOSE</button></div>
         <div class="sheet-body" id="sheetBody"></div>
+      </div>
+    </div>
+    <section class="graph" id="graph" hidden aria-label="Graphing">
+      <div class="gbar">
+        <select id="gExamples" aria-label="Examples"><option value="">EXAMPLES ▾</option></select>
+        <button class="ck" id="gAngle" title="Angle unit for trig functions">RAD</button>
+        <button class="ck" id="gTrace" aria-pressed="false" title="Trace coordinates">TRACE</button>
+        <button class="ck" id="gPoints" aria-pressed="true" title="Roots, extrema, intersections">POINTS</button>
+        <button class="ck" id="gAuto" title="Autoscale">AUTO</button>
+        <button class="ck" id="gReset" title="Reset view">RESET</button>
+        <button class="ck" id="gFull" title="Full screen" aria-label="Full screen">⛶</button>
+        <button class="ck" id="gPng" title="Export PNG">PNG</button>
+        <button class="ck" id="gCsv" title="Export CSV">CSV</button>
+      </div>
+      <div class="gmain">
+        <div class="gplot" id="gPlot"><canvas id="gCanvas" aria-label="Graph"></canvas><div class="gread" id="gRead" hidden></div></div>
+        <div class="gside">
+          <div id="gFuncs"></div>
+          <div class="gadd"><button class="tkey small" id="gAdd">+ y=f(x)</button><button class="tkey small" id="gAddP">+ x(t),y(t)</button><button class="tkey small" id="gAddR">+ r(θ)</button><button class="tkey small" id="gPaste">PASTE</button></div>
+          <div class="ginfo" id="gInfo"></div>
+          <h3 class="ghead" id="gParamsHead" hidden>PARAMETERS</h3>
+          <div id="gParams"></div>
+          <div class="granges">
+            <label>x <input id="g_x0" inputmode="decimal" aria-label="x min"> … <input id="g_x1" inputmode="decimal" aria-label="x max"></label>
+            <label>y <input id="g_y0" inputmode="decimal" aria-label="y min"> … <input id="g_y1" inputmode="decimal" aria-label="y max"></label>
+            <label>t/θ <input id="g_t0" value="0" aria-label="t min"> … <input id="g_t1" placeholder="full turn" aria-label="t max"></label>
+          </div>
+        </div>
+      </div>
+    </section>
+    <div class="sheet" id="gExport" hidden>
+      <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="gExportTitle">
+        <div class="panel-head"><h2 id="gExportTitle">EXPORT</h2><button class="tkey small" id="gExportClose">CLOSE</button></div>
+        <div class="sheet-body" id="gExportBody"></div>
       </div>
     </div>
     <div class="sheet paste-sheet" id="pasteDialog" hidden>

@@ -43,7 +43,9 @@ jobs:
           emcc --version | head -1
           bash scripts/build-wasm.sh
       - name: WASM engine tests (same cases as native)
-        run: node tests/test_wasm.mjs
+        run: |
+          node tests/test_wasm.mjs
+          node tests/test_graph.mjs
       - name: Cross-format equivalence (native C vs WASM in Node)
         run: node tests/compare_dumps.mjs build/dump-native.tsv build/dump-wasm-node.json
       - name: Build web app / PWA
@@ -59,6 +61,7 @@ jobs:
           python -m playwright install --with-deps chromium-headless-shell > /dev/null
           python tests/e2e_browser.py dir:dist
           (cd dist && python3 -m http.server 8812 > /dev/null 2>&1 &) && sleep 2 && python tests/paste_check.py http://127.0.0.1:8812/
+          python tests/graph_check.py http://127.0.0.1:8812/
       - name: Package WASM module
         run: |
           mkdir -p release
@@ -166,6 +169,7 @@ jobs:
           cmp apkx/assets/public/engine/psc_engine.wasm dist/engine/psc_engine.wasm
           cmp apkx/assets/public/engine/psc_engine.mjs dist/engine/psc_engine.mjs
           node tests/test_wasm.mjs apkx/assets/public/engine build/dump-apk-wasm.json
+          node tests/test_graph.mjs apkx/assets/public/engine
       - uses: actions/upload-artifact@v4
         with:
           name: apk
