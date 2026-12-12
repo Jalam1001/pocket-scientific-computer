@@ -34,7 +34,7 @@ functional, independently testable and publicly accessible.
 - **DRG** switches DEG/RAD; **FMT** cycles NORM/SCI/ENG; **BASIC/SCI** hides or shows the scientific keys.
 - **CONST**, **UNITS** and **FUNC** open panels (FUNC has statistics, complex functions and display options).
 - Multi-argument functions use commas: `nCr(5,2)`, `log(8,2)`, `mean(2,4,9)`.
-- **PASTE** (v0.2.2) puts an expression from the clipboard into the expression field; long-press paste and Ctrl+V work too. Press **=** to evaluate.
+- **PASTE** (v0.2.2) puts an expression from the clipboard into the expression field; long-press paste and Ctrl+V work too. Press **=** to evaluate. If clipboard access is blocked, or you long-press the display, a paste dialog opens: long-press in its box, choose Paste, then OK (v0.2.3).
 - Implied multiplication and pasted formats are accepted by the engine: `2π`, `3(4+1)`, `2sin(30)`, `2**3`, `math.sqrt(16)`, `√3`, `1,234.5`, full-width digits, a trailing `=`. Implied multiplication has the same precedence as × and ÷, left to right (`1/2π` = (1/2)π), and binds looser than ^. See docs/ENGINE.md.
 
 ## Architecture

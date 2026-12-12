@@ -1,6 +1,6 @@
 {
   "name": "pocket-scientific-computer",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "description": "Pocket Scientific Computer: C engine -> WebAssembly, web/PWA UI, Android APK via Capacitor",
   "license": "MIT",

@@ -38,7 +38,7 @@
           <span class="lcd-status" id="status">Loading engine&hellip;</span>
         </div>
         <div class="expr-row">
-          <input id="expr" class="expr" data-testid="expr" type="text" inputmode="none" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Expression">
+          <input id="expr" class="expr" data-testid="expr" type="text" inputmode="none" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Expression" placeholder="Type or long-press to paste">
           <button class="copy" id="copyExpr" title="Copy expression" aria-label="Copy expression">⧉</button>
         </div>
         <div class="result-row">
@@ -113,6 +113,14 @@
       <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
         <div class="panel-head"><h2 id="sheetTitle"></h2><button class="tkey small" id="sheetClose">CLOSE</button></div>
         <div class="sheet-body" id="sheetBody"></div>
+      </div>
+    </div>
+    <div class="sheet paste-sheet" id="pasteDialog" hidden>
+      <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="pasteTitle">
+        <div class="panel-head"><h2 id="pasteTitle">PASTE EXPRESSION</h2></div>
+        <p class="note paste-hint">Long-press in the box below and choose <b>Paste</b>, or use the clipboard button on the keyboard.</p>
+        <textarea id="pasteArea" rows="3" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Expression to paste" placeholder="Paste or type an expression"></textarea>
+        <div class="paste-actions"><button class="tkey" id="pasteCancel">CANCEL</button><button class="tkey paste-ok" id="pasteOk">OK</button></div>
       </div>
     </div>
     <div class="toast" id="toast" hidden></div>

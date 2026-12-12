@@ -61,10 +61,54 @@ with sync_playwright() as p:
     page.evaluate("""() => { window.Capacitor = { isNativePlatform: () => true, Plugins: { Clipboard: { read: async () => ({ value: '(1+2)(3+4)', type: 'text/plain' }) } } }; }""")
     page.click("#pasteBtn"); page.wait_for_timeout(200)
     check("PASTE key uses the native Capacitor clipboard when present", page.input_value("#expr") == "(1+2)(3+4)", page.input_value("#expr"))
-    # blocked clipboard -> hint
-    page.evaluate("""() => { window.Capacitor = undefined; navigator.clipboard.readText = async () => { throw new Error('denied'); }; }""")
+    # v0.2.3: blocked clipboard -> paste dialog
+    page.click('[data-key="clear"]')
+    page.evaluate("""() => { window.Capacitor = undefined; window.__reads = 0; navigator.clipboard.readText = async () => { window.__reads++; throw new Error('denied'); }; }""")
     page.click("#pasteBtn"); page.wait_for_timeout(200)
-    check("blocked clipboard shows long-press hint", "long-press" in page.inner_text("#toast"), page.inner_text("#toast"))
+    check("denied clipboard opens the paste dialog", page.is_visible("#pasteDialog"))
+    check("dialog textarea is focused", page.evaluate("document.activeElement && document.activeElement.id") == "pasteArea")
+    check("dialog textarea has no inputmode=none (normal keyboard)", page.get_attribute("#pasteArea", "inputmode") is None)
+    if shot:
+        import os
+        page.screenshot(path=os.path.join(os.path.dirname(shot), "phone-412x915-paste-dialog.png"))
+    page.fill("#pasteArea", "3(4+1) + 2pi")
+    page.click("#pasteOk"); page.wait_for_timeout(100)
+    check("OK closes the dialog", not page.is_visible("#pasteDialog"))
+    check("dialog text is inserted into the expression", page.input_value("#expr") == "3(4+1) + 2pi", page.input_value("#expr"))
+    page.click('[data-key="="]')
+    check("dialog text evaluates 3(4+1) + 2pi -> 21.2831853071796", page.inner_text("#result") == "21.2831853071796", page.inner_text("#result"))
+    page.click("#pasteBtn"); page.wait_for_timeout(200)
+    check("after a denial PASTE opens the dialog again", page.is_visible("#pasteDialog"))
+    check("readText is not called again after a denial", page.evaluate("window.__reads") == 1, page.evaluate("window.__reads"))
+    page.click("#pasteCancel")
+    check("Cancel closes the dialog", not page.is_visible("#pasteDialog"))
+    # long-press / right-click on the result area opens the dialog
+    page.click('[data-key="clear"]')
+    page.dispatch_event("#result", "contextmenu")
+    page.wait_for_timeout(100)
+    check("long-press on the result area opens the paste dialog", page.is_visible("#pasteDialog"))
+    page.fill("#pasteArea", "\u221a16 \u00d7 1,000")
+    page.click("#pasteOk")
+    page.click('[data-key="="]')
+    check("pasted via long-press dialog -> 4000", page.inner_text("#result") == "4000", page.inner_text("#result"))
+    # touch long-press on the LCD status/indicator row
+    page.dispatch_event(".lcd-ind", "pointerdown", {"pointerType": "touch", "clientX": 50, "clientY": 50})
+    page.wait_for_timeout(800)
+    page.dispatch_event(".lcd-ind", "pointerup", {"pointerType": "touch", "clientX": 50, "clientY": 50})
+    check("touch long-press on the LCD opens the paste dialog", page.is_visible("#pasteDialog"))
+    page.click("#pasteCancel")
+    # result area not selectable, copying still via the copy button
+    sel = page.evaluate("""() => { const g = (s) => { const c = getComputedStyle(document.querySelector(s)); return c.userSelect || c.webkitUserSelect; }; return [g('#result'), g('.result-row'), g('.lcd-ind')]; }""")
+    check("result area is not selectable", all(v == "none" for v in sel), sel)
+    check("copy result button still present", page.is_visible("#copyResult"))
+    # empty expression line: tall enough and shows the placeholder
+    page.click('[data-key="clear"]')
+    h = page.evaluate("document.getElementById('expr').getBoundingClientRect().height")
+    check("empty expression line is at least 44 px tall", h >= 44, h)
+    check("placeholder shown when empty", page.get_attribute("#expr", "placeholder") == "Type or long-press to paste", page.get_attribute("#expr", "placeholder"))
+    if shot:
+        import os
+        page.screenshot(path=os.path.join(os.path.dirname(shot), "phone-412x915-empty-lcd.png"))
     b.close()
 print("%d failure(s)" % len(fails))
 sys.exit(1 if fails else 0)

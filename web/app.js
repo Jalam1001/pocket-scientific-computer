@@ -225,6 +225,7 @@ const KEYMAP = { "*": "×", "/": "÷", "-": "−", "+": "+", "^": "^", "!": "!",
 document.addEventListener("keydown", (ev) => {
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
   if (!$("sheet").hidden) { if (ev.key === "Escape") closeSheet(); return; }
+  if (!pasteDialog.hidden) { if (ev.key === "Escape") closePasteDialog(); return; }
   const inField = document.activeElement === exprEl;
   if (ev.key === "Enter" || ev.key === "=") { ev.preventDefault(); return evaluate(); }
   if (ev.key === "Escape") { ev.preventDefault(); return press("clear"); }
@@ -339,22 +340,76 @@ function insertPasted(text) {
   setStatus("Pasted - press = to evaluate");
   exprEl.scrollLeft = exprEl.scrollWidth;
 }
+// v0.2.3: if the clipboard can't be read (denied, unavailable, error), open the
+// paste dialog instead. After a denial, don't ask again in this session.
+let clipboardDenied = false;
 async function readClipboard() {
   const cap = window.Capacitor;
   if (cap && cap.isNativePlatform && cap.isNativePlatform() && cap.Plugins && cap.Plugins.Clipboard) {
     try { const r = await cap.Plugins.Clipboard.read(); return r && typeof r.value === "string" ? r.value : ""; }
-    catch (e) { /* fall through to the web API */ }
+    catch (e) { return null; }
   }
   if (navigator.clipboard && navigator.clipboard.readText) {
-    try { return await navigator.clipboard.readText(); } catch (e) { return null; }
+    try { return await navigator.clipboard.readText(); } catch (e) { clipboardDenied = true; return null; }
   }
   return null;
 }
 $("pasteBtn").onclick = async () => {
+  if (clipboardDenied) return openPasteDialog();
   const t = await readClipboard();
-  if (t === null) { toast("Clipboard access not allowed - long-press the expression and choose Paste"); exprEl.focus({ preventScroll: true }); return; }
+  if (t === null) return openPasteDialog();
   insertPasted(t);
 };
+
+// ---------- paste dialog (v0.2.3) ----------
+// A normal <textarea> (no inputmode=none), so Android's long-press menu and the
+// keyboard's clipboard suggestions offer Paste even when the Clipboard API is
+// blocked or long-press on the LCD has no editable target.
+const pasteDialog = $("pasteDialog"), pasteArea = $("pasteArea");
+function openPasteDialog() {
+  if (!engine) return;
+  pasteArea.value = "";
+  pasteDialog.hidden = false;
+  pasteArea.focus({ preventScroll: true });
+}
+function closePasteDialog() {
+  pasteDialog.hidden = true;
+  pasteArea.blur();
+}
+$("pasteOk").onclick = () => {
+  const t = pasteArea.value;
+  closePasteDialog();
+  if (t.trim()) insertPasted(t);
+};
+$("pasteCancel").onclick = closePasteDialog;
+pasteDialog.addEventListener("click", (e) => { if (e.target === pasteDialog) closePasteDialog(); });
+pasteArea.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closePasteDialog(); }
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); $("pasteOk").click(); }
+});
+// long-press (or right-click) anywhere on the LCD except the expression input
+// itself opens the dialog; the expression keeps its own menu and paste event.
+const displayEl = document.querySelector(".display");
+displayEl.addEventListener("contextmenu", (e) => {
+  if (e.target === exprEl || e.target.closest("button")) return;
+  e.preventDefault();
+  openPasteDialog();
+});
+let lpTimer = null, lpX = 0, lpY = 0;
+displayEl.addEventListener("pointerdown", (e) => {
+  if (e.target === exprEl || e.target.closest("button") || e.pointerType === "mouse") return;
+  lpX = e.clientX; lpY = e.clientY;
+  clearTimeout(lpTimer);
+  lpTimer = setTimeout(() => { lpTimer = null; openPasteDialog(); }, 600);
+});
+const lpCancel = (e) => {
+  if (!lpTimer) return;
+  if (e.type === "pointermove" && Math.hypot(e.clientX - lpX, e.clientY - lpY) < 10) return;
+  clearTimeout(lpTimer); lpTimer = null;
+};
+displayEl.addEventListener("pointermove", lpCancel);
+displayEl.addEventListener("pointerup", lpCancel);
+displayEl.addEventListener("pointercancel", lpCancel);
 // native long-press paste, Ctrl+V and "paste" from the keyboard
 exprEl.addEventListener("paste", (ev) => {
   const t = ev.clipboardData ? ev.clipboardData.getData("text/plain") || ev.clipboardData.getData("text") : "";

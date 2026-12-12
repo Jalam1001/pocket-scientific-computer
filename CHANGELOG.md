@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.3 - 2026-12-11 - Easier paste on phones
+- Long-press anywhere on the LCD (result or indicator row) opens a paste dialog with a normal text box, so Android's Paste menu and the keyboard clipboard work.
+- PASTE key opens the paste dialog when clipboard access is denied or unavailable, and does not ask again after a denial in the same session.
+- Result and indicator areas are not selectable, so long-press no longer selects the "=" or the result. Copy buttons unchanged.
+- Expression line is at least 44 px tall when empty and shows "Type or long-press to paste".
+- Android: versionCode 5 / versionName 0.2.3, same release key. PWA cache version bumped.
+
 ## v0.2.2 - 2026-12-11 - Paste an expression
 - New **PASTE** key in the top row reads the clipboard (web Clipboard API; bundled Capacitor Clipboard plugin in the APK). Long-press paste and Ctrl+V are handled through the paste event.
 - Pasted text is inserted at the caret (replacing a selection), or replaces the expression after `=`. It is evaluated only when you press `=` or Enter.
