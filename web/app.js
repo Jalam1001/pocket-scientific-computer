@@ -425,26 +425,30 @@ exprEl.addEventListener("paste", (ev) => {
 });
 
 // ---------- GRAPH mode (v0.3) and LaTeX mode (v0.4) ----------
-let graphUi = null, texUi = null, mode = "calc";
+let graphUi = null, texUi = null, workUi = null, mode = "calc";
 function initGraphMode() {
-  Promise.all([import("./graph.js"), import("./tex.js")]).then(([g, t]) => {
+  Promise.all([import("./graph.js"), import("./tex.js"), import("./work.js")]).then(([g, t, wk]) => {
+    workUi = wk.initWork(engine, { copy, toast });
     graphUi = g.initGraph(engine, { readClipboard, openPasteDialog, toast });
     texUi = t.initTex(engine, { readClipboard, openPasteDialog, toast, copy,
       getAngle: () => settings.angle, setAngle: (a) => { settings.angle = a; applySettings(); render(); },
       plot: (gt) => { window.pscGraph.plotFunction(gt); setMode("graph"); } });
-    if (location.hash === "#graph") setMode("graph"); else if (location.hash === "#latex") setMode("tex");
+    if (location.hash === "#graph") setMode("graph"); else if (location.hash === "#latex") setMode("tex"); else if (location.hash === "#work") setMode("work");
   }).catch((e) => console.warn("graph/LaTeX modules failed", e));
 }
 function setMode(m) {
   if (!graphUi || !texUi) return;
   mode = m;
-  app.classList.toggle("graphing", m === "graph"); app.classList.toggle("texing", m === "tex");
-  for (const [id, mm, label] of [["graphToggle", "graph", "GRAPH"], ["texToggle", "tex", "LaTeX"]]) { $(id).setAttribute("aria-pressed", String(m === mm)); $(id).textContent = m === mm ? "CALC" : label; }
+  app.classList.toggle("graphing", m === "graph"); app.classList.toggle("texing", m === "tex"); app.classList.toggle("working", m === "work");
+  for (const [id, mm, label] of [["graphToggle", "graph", "GRAPH"], ["texToggle", "tex", "LaTeX"], ["workToggle", "work", "WORK"]]) { $(id).setAttribute("aria-pressed", String(m === mm)); $(id).textContent = m === mm ? "CALC" : label; }
   if (m === "graph") graphUi.show(); else { graphUi.hide(); app.classList.remove("gfull"); }
   if (m === "tex") texUi.show(); else texUi.hide();
+  if (workUi) { if (m === "work") workUi.show(); else workUi.hide(); }
 }
 $("graphToggle").onclick = () => setMode(mode === "graph" ? "calc" : "graph");
 $("texToggle").onclick = () => setMode(mode === "tex" ? "calc" : "tex");
+$("workToggle").onclick = () => setMode(mode === "work" ? "calc" : "work");
+window.pscSetMode = (m) => setMode(m);
 
 // ---------- PWA ----------
 const isNativeApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());

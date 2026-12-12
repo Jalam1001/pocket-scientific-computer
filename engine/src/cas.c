@@ -8,6 +8,7 @@
  * No dynamic code, no allocation outside a fixed 2 MB arena, no network.
  * Entry point: const char *psc_cas(const char *command) returns JSON text. */
 #define _XOPEN_SOURCE 700
+#include <stdarg.h>
 #include <complex.h>
 #include <ctype.h>
 #include <math.h>
@@ -392,7 +393,9 @@ static double evald(N *e, int v, double x) {
     if (b < 0 && e->a[1]->k == K_NUM && e->a[1]->q % 2 == 1) { double r = pow(-b, p); return (e->a[1]->p % 2) ? -r : r; }
     return pow(b, p);
   }
-  case K_FN: if (e->fn >= 20) { double xs[8] = { 0 }; for (int i = 0; i < e->n && i < 8; i++) xs[i] = evald(e->a[i], v, x); return specnum(e->fn, xs, e->n); } return fnum(e->fn, evald(e->a[0], v, x));
+  case K_FN: if (e->fn >= 20) { double xs[8] = { 0 }; for (int i = 0; i < e->n && i < 8; i++) xs[i] = evald(e->a[i], v, x); return specnum(e->fn, xs, e->n); }
+    if (e->fn == F_LN && e->a[0]->k == K_ADD) { N *u = e->a[0]; int one = -1; for (int i = 0; i < u->n; i++) if (u->a[i]->k == K_NUM && u->a[i]->p == 1 && u->a[i]->q == 1) one = i; if (one >= 0) { double r = 0; for (int i = 0; i < u->n; i++) if (i != one) r += evald(u->a[i], v, x); if (r > -1) return log1p(r); } }
+    return fnum(e->fn, evald(e->a[0], v, x));
   default: return NAN;
   }
 }
@@ -1427,7 +1430,10 @@ static N *infsum(N *f, int v, N *A, int isp) {
   if (!isfinite(t2) || (t2 > 1e-3 && t2 >= 0.3 * t1)) fail(3, isp ? "The infinite product does not converge absolutely (terms do not approach 1 fast enough); no value is reported" : "The series does not converge absolutely (terms decay no faster than 1/k); no value is reported");
   double e1, e2, s1 = nsum(g, v, a, a + 20000, &e1), s2 = nsum(g, v, a, a + 10000, &e2);
   if (!isfinite(s1)) fail(3, "The series does not converge numerically; no value is reported");
-  g_numeric = 1; g_err = fabs(s1 - s2) + e1; g_method = "numeric: partial sum + Euler-Maclaurin tail";
+  double s3, e3; s3 = nsum(g, v, a, a + 40000, &e3);
+  double el = 10 * (fabs(s1 - s2) + fabs(s1 - s3) + e1) + 2.3e-16 * 40000 * (1 + fabs(s1));
+  g_numeric = 1; g_err = isp ? exp(s1) * el : el; g_method = "numeric: partial sum + Euler-Maclaurin tail";
+  if (isp) note("Error estimate is conservative (log-space bound scaled by the product).");
   note("No closed form was found, so the value is numerical.");
   return flt(isp ? exp(s1) : s1);
 }
@@ -1466,8 +1472,13 @@ static N *truthtable(N *e, int *vs, int nv) {
   char nb[2200]; snprintf(nb, sizeof nb, "Rows list the inputs in order then ->f. Canonical DNF: %s.", dn ? dnf : "false (never true)"); note(nb);
   g_method = "exhaustive truth table"; return ZERO;
 }
+#define NARG(lo, hi) do { if (n < (lo) || n > (hi)) fail(1, "Wrong number of arguments"); } while (0)
+#include "num_la.inc"
+#include "num_de.inc"
+#include "num_tr.inc"
 static N *call_adv(const char *nm, N **a, int n) {
 #define IS(s) (!strcmp(nm, s))
+  { N *r_ = call_num(nm, a, n); if (r_) return r_; }
 #define NARG(lo, hi) do { if (n < (lo) || n > (hi)) fail(1, "Wrong number of arguments"); } while (0)
   for (int f = S_GAMMA; f < S_END; f++) if (IS(SPN[f - S_GAMMA])) { NARG(SPLO[f - S_GAMMA], SPHI[f - S_GAMMA]); if (f < S_AND) g_op = "special"; return fnN(f, a, n); }
   if (IS("legendre") || IS("hermite") || IS("laguerre") || IS("chebyshevt") || IS("chebyshevu")) { NARG(2, 2); int w = IS("legendre") ? 0 : IS("hermite") ? 1 : IS("laguerre") ? 2 : IS("chebyshevt") ? 3 : 4; g_op = "special"; return orthopoly(w, needint(a[0], 0, 40), a[1]); }
@@ -1806,7 +1817,7 @@ static void prseries(N *s, Buf *o) {
 }
 
 /* ---------- JSON output ---------- */
-static char out[24576];
+static char out[450000];
 static int on;
 static void oput(const char *s) { while (*s && on < (int)sizeof out - 1) out[on++] = *s++; out[on] = 0; }
 static void ostr(const char *s) {
@@ -1821,7 +1832,7 @@ static void render(N *e, int series) {
 static void onum(double x) { char b[40]; if (isfinite(x)) snprintf(b, sizeof b, "%.17g", x); else snprintf(b, sizeof b, "null"); oput(b); }
 
 const char *psc_cas(const char *src) {
-  ap = 0; nsyms = 0; on = 0; out[0] = 0; g_method = NULL; g_note[0] = 0; g_err = -1; g_indef = g_numeric = 0; g_series = NULL; g_nroots = g_isroots = 0; g_soft = 0; g_dir = 0; g_ctext[0] = g_clatex[0] = 0; symreset(); g_op = "simplify";
+  ap = 0; nsyms = 0; on = 0; out[0] = 0; g_method = NULL; g_note[0] = 0; g_err = -1; g_indef = g_numeric = 0; g_series = NULL; g_nroots = g_isroots = 0; g_soft = 0; g_dir = 0; g_ctext[0] = g_clatex[0] = 0; symreset(); g_op = "simplify"; g_dn = 0; g_data[0] = 0;
   if (setjmp(jb)) {
     on = 0; oput("{\"ok\":false,\"status\":");
     ostr(errkind == 2 ? "unsupported" : errkind == 3 ? "divergent" : "error");
@@ -1861,6 +1872,7 @@ const char *psc_cas(const char *src) {
   oput(",\"method\":"); ostr(g_method ? g_method : "exact simplification");
   if (g_err >= 0) { oput(",\"errorEstimate\":"); onum(g_err); }
   if (g_note[0]) { oput(",\"note\":"); ostr(g_note); }
+  if (g_dn > 0) { oput(",\"data\":"); oput(g_data); }
   char b[64]; snprintf(b, sizeof b, ",\"arenaBytes\":%u}", (unsigned)ap); oput(b);
   return out;
 }

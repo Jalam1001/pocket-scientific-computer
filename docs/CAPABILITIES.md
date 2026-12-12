@@ -1,4 +1,4 @@
-# Capabilities (v0.6.0)
+# Capabilities (v0.6.1)
 
 Every computation runs in the C engine compiled to WebAssembly (engine/src/cas.c, engine/src/*.c). JavaScript only parses LaTeX, builds the AST and renders results. The app does not use AI, OCR or the cloud, and it works offline.
 
@@ -37,7 +37,7 @@ Legend: **Yes** = supported, exact where noted. **Numeric** = double-precision v
 | Taylor / Maclaurin | Yes | taylor(f, x, a, n) |
 | Finite sums / products | Yes | exact term-by-term |
 | Infinite sums | Partial | p-series → ζ, geometric series exactly; other convergent series numerically (Euler-Maclaurin tail); divergence reported |
-| Infinite products | Numeric | about 1e-8 relative accuracy; the error estimate can be optimistic |
+| Infinite products | Numeric | log1p-accurate partial sums plus Euler-Maclaurin tail; conservative error estimate (fixed in v0.6.1) |
 
 ## Special functions
 | Function | Status |
@@ -65,3 +65,63 @@ Gröbner bases and multivariate factoring; symbolic ODE/PDE solving; Risch-compl
 | MPFR | LGPL-3 | Not used, for the same reason; it also needs GMP |
 
 Choice: own C11 code under the project's MIT licence. Exact work uses 64-bit rationals plus base-10⁹ big integers. Numerics use double-precision algorithms with published error behaviour. Correctness is checked against SymPy 1.14 / mpmath 1.3 at test time only (tests/oracle_check.py); neither is shipped.
+
+
+# v0.6.1 additions: linear algebra, differential equations, transforms, signals
+
+All of these are computed in C (engine/src/num_la.inc, num_de.inc, num_tr.inc, compiled into the WASM engine). The JavaScript only builds commands, renders KaTeX and draws plots.
+
+## Linear algebra (numerical, IEEE double; complex where marked)
+| Function | Status | Notes |
+|---|---|---|
+| mmul, madd, msub, mpow, transpose, ctranspose, trace | Yes (complex) | up to 40×40 |
+| det, inv, linsolve | Yes (complex) | LU with partial pivoting; residual and 2-norm condition number (real) reported; singular → explicit error |
+| rank, cond, norm (1, 2, inf, Frobenius) | Yes (real; vector norms complex) | SVD based |
+| eig, eigvals | Yes (real input) | symmetric: cyclic Jacobi; general: Hessenberg + Francis QR (complex eigenvalues), eigenvectors by inverse iteration; residual reported |
+| lu, qr, chol, svd | Yes (lu complex; others real) | reconstruction errors reported |
+| expm, pinv, lstsq | Yes (expm complex; others real) | scaling-and-squaring Taylor; SVD pseudoinverse; least-squares residual and rank |
+| dot, cross | Yes (complex) | |
+| Sparse matrices | **Omitted** | no sparse storage or solvers in this version (dense 40×40 limit) |
+| Complex eig/SVD/QR/Cholesky | **Omitted** | real matrices only for these |
+
+## Differential equations
+| Capability | Status | Notes |
+|---|---|---|
+| IVPs, systems up to 8 states, higher order (via the UI's y'' → states) | Yes | odesolve(F, Y, t, Y0, t0, t1, method, h_or_tol[, exact or invariant]) |
+| Euler, Heun, RK4 | Yes | fixed step, up to 2,000,000 steps |
+| Adaptive RK45 (Dormand–Prince) | Yes | accepted/rejected steps, h range, step-size underflow detection |
+| Stiff: backward Euler, BDF2 | Yes | Newton with finite-difference Jacobian; nonconvergence reported |
+| Instability | Reported | non-finite → error; growth > 10 orders of magnitude → explicit warning |
+| Symbolic solutions | Partial | dsolve: constant-coefficient linear 1st/2nd order with constant forcing (all three damping cases), verified by substitution. **Omitted:** variable-coefficient, separable and nonlinear symbolic solutions; higher than 2nd order |
+| BVP | Yes | bvp: y'' = f(x, y, y') with Dirichlet ends, finite differences + Newton (no shooting method) |
+| Heat equation | Yes | Crank–Nicolson, u = 0 at both ends |
+| Wave equation | Yes | explicit leapfrog, fixed ends, CFL check |
+| Laplace equation | Yes | unit square, Dirichlet boundaries, SOR |
+| Phase plane / time history | Yes | UI plots; CSV export |
+| Cancellation | Yes | Web Worker + CANCEL (worker terminated) |
+| Neumann/Robin BCs, 2D heat/wave, nonuniform grids | **Omitted** | |
+
+## Transforms and signals
+| Capability | Status | Notes |
+|---|---|---|
+| Laplace transform | Yes | sums of c·tⁿ·e^(at)·{1, sin, cos, sinh, cosh}(bt); verified by numerical integration. **Omitted:** Heaviside/Dirac, phase-shifted trig, arbitrary functions |
+| Inverse Laplace | Yes | proper rational F(s): exact at rational real poles (any multiplicity) and simple rational complex poles; numerical residues for irrational simple poles; verified by transforming back. **Omitted:** impulses (deg N ≥ deg D), repeated complex/irrational poles, non-rational F |
+| Fourier / inverse Fourier | Partial | table of Gaussian, e^(−a\|t\|) and 1/(t²+a²) terms (and sums), F(ω) = ∫ f e^(−iωt) dt |
+| Fourier series | Yes | numerical coefficients on [−L, L] (Gauss–Kronrod), partial-sum plot |
+| DFT, FFT, inverse FFT | Yes | radix-2, plus Bluestein for any length up to 16,384 |
+| Spectrum analysis | Yes | one-sided amplitude spectrum, peak list, rectangular window |
+| Convolution, correlation | Yes | direct, up to 8,192 samples each |
+| FIR / IIR filtering | Yes | filter(b, a, x), fir (Hamming windowed sinc, low/high-pass), butter2 (2nd-order Butterworth low-pass), freqz |
+| Z-transform | **Omitted** | not in this version |
+| Window choice, higher-order IIR design | **Omitted** | |
+
+## Library evaluation (v0.6.1)
+| Library | Licence | Decision |
+|---|---|---|
+| LAPACK / reference BLAS | BSD-3 | Not used: Fortran (needs f2c/flang for WASM), several hundred KB, and dense 40×40 problems are handled accurately by the textbook algorithms used here |
+| Eigen | MPL-2.0 | Not used: C++ templates; would need a C++ build and adds significant WASM size; MPL file-level copyleft is manageable but unnecessary |
+| KissFFT | BSD-3 | Not needed: radix-2 + Bluestein in about 40 lines of C gives an exact DFT for any length, checked against NumPy to 1e-13 |
+| SUNDIALS (CVODE) | BSD-3 | Not used: large, and its build is heavy for WASM; RK45 + BDF2 cover the target problems, with explicit failure reporting |
+
+The WASM engine grew from 286,684 B to 435,567 B. Initial memory is 16 MB (it was 8 MB) for the matrix, PDE-grid and FFT work buffers. All results are checked against NumPy 2.5 / SciPy 1.18 / SymPy 1.14 / mpmath 1.3 at test time only (tests/oracle_num.py).
+

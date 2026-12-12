@@ -22,6 +22,7 @@
         <button class="tkey" id="installBtn" hidden>INSTALL</button>
         <button class="tkey gkey" id="graphToggle" aria-pressed="false">GRAPH</button>
         <button class="tkey gkey" id="texToggle" aria-pressed="false">LaTeX</button>
+        <button class="tkey gkey" id="workToggle" aria-pressed="false">WORK</button>
         <button class="tkey" id="historyToggle" aria-controls="history" aria-expanded="false">HISTORY</button>
       </div>
     </header>
@@ -160,6 +161,17 @@
       <div class="tgo"><button class="k eq" id="tCalc">CALCULATE</button><button class="k op" id="tPlot">PLOT</button></div>
       <div class="tres" id="tRes" hidden><div class="tres-math" id="tResMath"></div><div class="tres-btns"><button class="tkey small" id="tResCopyTex">COPY LaTeX</button><button class="tkey small" id="tResCopyTxt">COPY TEXT</button></div></div>
       <div class="tsyn" id="tSyn"></div>
+    </section>
+    <section class="work" id="work" hidden aria-label="Workspaces">
+      <div class="wtabs" role="tablist"><button class="ck" data-ws="la">LIN ALG</button><button class="ck" data-ws="de">DIFF EQ</button><button class="ck" data-ws="tr">TRANSFORMS</button><button class="ck" data-ws="sp">SIGNALS</button></div>
+      <div class="wbar"><select id="wEx" aria-label="Examples"></select><select id="wTool" aria-label="Tool"></select></div>
+      <div class="wform" id="wForm"></div>
+      <div class="whint" id="wHint"></div>
+      <div class="wcmd"><code id="wCmd"></code><button class="tkey small" id="wCopyCmd">COPY CMD</button></div>
+      <div class="tgo"><button class="k eq" id="wRun">RUN</button><button class="k op" id="wCancel" hidden>CANCEL</button></div>
+      <div class="tnote" id="wNote"></div>
+      <div class="tres" id="wRes" hidden><div class="tres-math" id="wResMath"></div><div class="tres-btns"><button class="tkey small" id="wCopyTex">COPY LaTeX</button><button class="tkey small" id="wCopyTxt">COPY TEXT</button></div></div>
+      <div class="wplot" id="wPlotBox" hidden><div class="wpbtns"><button class="tkey small" id="wPhase" aria-pressed="false" hidden>PHASE PLANE</button><button class="tkey small" id="wTime" aria-pressed="false" hidden>TIME SIGNAL</button><button class="tkey small" id="wCsv">CSV</button></div><canvas id="wCanvas" aria-label="Plot"></canvas></div>
     </section>
     <div class="sheet" id="gExport" hidden>
       <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="gExportTitle">

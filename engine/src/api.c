@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define PSC_VERSION "0.6.0"
+#define PSC_VERSION "0.6.1"
 
 int psc_angle = PSC_DEG;
 int psc_fmt = PSC_FMT_NORM, psc_digits = 10, psc_cplx_mode = PSC_CPLX_RECT;

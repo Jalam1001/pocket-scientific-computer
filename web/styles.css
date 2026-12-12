@@ -260,3 +260,25 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action
   .app.texing { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "calc"; }
 }
 @media (max-width: 420px) { .wordmark { font-size: 0.72rem; letter-spacing: 0.1em; } .actions .tkey { padding: 7px 9px; } }
+
+/* ---------- Workspaces (v0.6.1) ---------- */
+.app.working .calc, .app.working .history { display: none; }
+.work { grid-area: calc; min-width: 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 0 var(--gap) var(--gap); user-select: text; -webkit-user-select: text; }
+.work[hidden] { display: none; }
+.wtabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.wtabs .ck { font-size: 0.7rem; padding: 6px 2px; }
+.wtabs .ck[aria-pressed="true"], .wpbtns .tkey[aria-pressed="true"] { background: var(--shift); color: #1b1608; border-color: var(--shift); }
+.wbar { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.wbar select, .wf select { min-width: 0; background: linear-gradient(#2c3137, #24282d); border: 1px solid #353b42; color: #f0d48a; border-radius: 6px; font: 600 0.78rem "PSC UI", sans-serif; min-height: 34px; padding: 0 6px; }
+.wform { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.wf { display: flex; flex-direction: column; gap: 2px; font-size: 0.72rem; color: #c9d1da; }
+.wf:has(textarea) { grid-column: 1 / -1; }
+.wf input, .wf textarea { background: linear-gradient(180deg, var(--lcd), var(--lcd-2)); color: var(--ink); border: 0; border-radius: 6px; padding: 6px 8px; font: 500 0.9rem "PSC LCD", monospace; min-height: 34px; width: 100%; box-sizing: border-box; }
+.whint { font-size: 0.75rem; color: var(--muted); min-height: 1em; }
+.wcmd { display: flex; gap: 6px; align-items: center; } .wcmd code { flex: 1; font: 0.75rem "PSC LCD", monospace; color: #c9d1da; background: #1d2125; padding: 4px 6px; border-radius: 4px; overflow-wrap: anywhere; }
+.wplot { background: #14171a; border: 1px solid #2a3036; border-radius: 10px; padding: 6px; }
+.wplot[hidden] { display: none; }
+.wpbtns { display: flex; gap: 6px; justify-content: flex-end; margin-bottom: 4px; }
+#wCanvas { width: 100%; height: 280px; display: block; }
+@media (min-width: 900px) { .work { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: start; } .wtabs, .wbar, .wform, .whint, .wcmd, .work > .tgo { grid-column: 1; } #wNote, .work .tres, .wplot { grid-column: 2; } #wNote { grid-row: 1; } .work .tres { grid-row: 2 / span 2; } .wplot { grid-row: 4 / span 4; } }
+@media (min-width: 1000px), (orientation: landscape) and (min-width: 900px) and (min-height: 560px) { .app.working { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "calc"; } }

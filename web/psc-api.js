@@ -9,6 +9,14 @@ export const TOOLS = [
   { name: "compute", description: "Evaluate or run a math problem given as LaTeX or computational syntax", input: { format: "latex|expr", text: "string", vars: "object?" } },
   { name: "cas", description: "Run one computational-syntax command in the C/WASM algebra engine, e.g. integrate(x^2, x, 0, 2), solve([x+y=3, x-y=1], [x, y]), hessian(f, [x, y]), gamma(1/2), factorint(n)", input: { text: "string" } },
   { name: "diff|integrate|nintegrate|limit|series|solve", description: "Structured calculus operations", input: { format: "latex|expr", text: "string", var: "string", from: "number|string?", to: "number|string?", order: "number?", at: "number?" } },
+  { name: "linalg", description: "Numerical linear algebra (real and complex matrices up to 40x40). Request {op:'linalg', fn, args}. Matrices are nested arrays [[1,2],[3,4]]; complex entries as strings like '1+2*i'. Results report residuals, reconstruction errors and condition numbers; singular matrices return an explicit error.",
+    functions: { det: "det(A)", inv: "inv(A)", rank: "rank(A)", trace: "trace(A)", transpose: "transpose(A)", ctranspose: "ctranspose(A)", eig: "eig(A) values+vectors", eigvals: "eigvals(A)", lu: "lu(A) -> P, L, U", qr: "qr(A) -> Q, R", chol: "chol(A) -> L", svd: "svd(A) -> s, U, V", expm: "expm(A)", pinv: "pinv(A)", cond: "cond(A)", norm: "norm(A[, 1|2|inf])", mmul: "mmul(A, B, ...)", madd: "madd(A, B)", msub: "msub(A, B)", mpow: "mpow(A, k)", linsolve: "linsolve(A, b)", lstsq: "lstsq(A, b)", dot: "dot(u, v)", cross: "cross(u, v)", eye: "eye(n)" } },
+  { name: "ode", description: "Differential equations. {op:'ode', fn, args}. odesolve(F, Y, t, Y0, t0, t1, method, h_or_tol[, exact_or_invariant]) with method euler|heun|rk4|rk45|beuler|bdf2; dsolve([a,b,c], t, [y0, y0'][, d]) exact constant-coefficient solutions; bvp(f, [y, yp], x, a, b, ya, yb, N[, exact]) for y''=f; heat/wave/laplace2d finite-difference PDEs. Numerical results include data arrays for plotting.",
+    functions: { odesolve: "odesolve([f1,...], [y1,...], t, [y10,...], t0, t1, method, h_or_tol[, ref])", dsolve: "dsolve([a, b, c], t, [y0, dy0][, d])", bvp: "bvp(f, [y, yp], x, a, b, ya, yb, N[, exact])", heat: "heat(alpha, L, T, f0, x, t, nx, nt[, exact])", wave: "wave(c, L, T, f, g, x, t, nx, nt[, exact])", laplace2d: "laplace2d(top, bottom, left, right, x, y, n[, exact])" } },
+  { name: "transform", description: "Integral transforms. {op:'transform', fn, args}. laplace(f, t, s); invlaplace(F, s, t) for proper rational F; fourier(f, t, w) and ifourier(F, w, t) for Gaussian / e^(-a|t|) / Lorentzian forms (F(w) = integral f e^(-iwt) dt); fourierseries(f, x, L, n).",
+    functions: { laplace: "laplace(f, t, s)", invlaplace: "invlaplace(F, s, t)", fourier: "fourier(f, t, w)", ifourier: "ifourier(F, w, t)", fourierseries: "fourierseries(f, x, L, n)" } },
+  { name: "signal", description: "Signal processing. {op:'signal', fn, args}. fft/ifft/dft of lists (any length; Bluestein for non powers of two), spectrum(x(t), t, fs, N) with peak list, convolve, xcorr, filter(b, a, x), fir(taps, fc, fs[, highpass]), butter2(fc, fs), freqz(b, a, n, fs).",
+    functions: { fft: "fft(x)", ifft: "ifft(X)", dft: "dft(x)", spectrum: "spectrum(expr, t, fs, N)", convolve: "convolve(a, b)", xcorr: "xcorr(a, b)", filter: "filter(b, a, x)", fir: "fir(taps, fc, fs[, highpass])", butter2: "butter2(fc, fs)", freqz: "freqz(b, a, n, fs)" } },
   { name: "parse|convert|render|schema|plot|analyze|sample|autoscale|evaluate|info", description: "Parsing, conversion, graphing and calculator operations (see docs/API.md)" },
 ];
 export function createApi(engine) {
@@ -26,6 +34,12 @@ export function createApi(engine) {
   const bnd = (x) => (typeof x === "number" ? (Number.isFinite(x) ? { type: "num", value: x } : x > 0 ? { type: "const", name: "inf" } : { type: "neg", arg: { type: "const", name: "inf" } })
     : /^\s*\+?(inf|oo|infinity)\s*$/.test(x) ? { type: "const", name: "inf" } : /^\s*-(inf|oo|infinity)\s*$/.test(x) ? { type: "neg", arg: { type: "const", name: "inf" } } : (req0.format === "latex" ? parseLatex(String(x)) : parseExpr(engine, String(x))).root);
   let req0 = {};
+  function fnOp(op, req) { // {op, fn, args: [matrix | list | number | "expression" | symbol]} -> "fn(arg, ...)" in the C engine
+    const spec = TOOLS.find((t) => t.name === op);
+    if (!spec || !spec.functions[req.fn]) return { ok: false, detail: "unknown fn for op " + op + "; one of " + Object.keys(spec.functions).join(", ") };
+    const arg = (a) => (Array.isArray(a) ? "[" + a.map(arg).join(",") + "]" : typeof a === "number" ? (Number.isFinite(a) ? String(a) : a > 0 ? "inf" : "-inf") : String(a));
+    return engine.cas(req.fn + "(" + (req.args || []).map(arg).join(", ") + ")");
+  }
   function casOp(req, make) { // {format, text (body or equation) | ast, var}
     req0 = req;
     let body;
@@ -90,8 +104,9 @@ export function createApi(engine) {
       if (to === "latex") out.latex = toLatex(d.root); else if (to === "expr") out.expr = toExpr(d.root); else out.ast = d;
       return out;
     },
-    schema: () => ({ ok: true, version: AST_VERSION, nodeTypes: NODE_TYPES, url: "psc-ast-3.schema.json", tools: TOOLS }),
+    schema: () => ({ ok: true, version: AST_VERSION, nodeTypes: NODE_TYPES, url: "psc-ast-4.schema.json", tools: TOOLS }),
     cas: (req) => engine.cas(String(req.text)),
+    linalg: (req) => fnOp("linalg", req), ode: (req) => fnOp("ode", req), transform: (req) => fnOp("transform", req), signal: (req) => fnOp("signal", req),
     diff: (req) => casOp(req, (b, v) => ({ type: "deriv", order: req.order || 1, var: v, body: b, ...(req.partial ? { partial: true } : {}) })),
     integrate: (req) => casOp(req, (b, v) => ({ type: "integral", var: v, body: b, ...(req.from !== undefined ? { from: bnd(req.from), to: bnd(req.to) } : {}) })),
     nintegrate: (req) => casOp(req, (b, v) => ({ type: "integral", var: v, body: b, from: bnd(req.from), to: bnd(req.to), numeric: true })),

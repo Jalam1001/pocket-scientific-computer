@@ -13,7 +13,7 @@ emcc engine/src/*.c -Iengine/include -std=c11 \
   -O3 -flto \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createPscEngine \
   -sENVIRONMENT=web,worker,node \
-  -sFILESYSTEM=0 -sINITIAL_MEMORY=8MB -sSTACK_SIZE=256KB -sALLOW_MEMORY_GROWTH=0 \
+  -sFILESYSTEM=0 -sINITIAL_MEMORY=16MB -sSTACK_SIZE=256KB -sALLOW_MEMORY_GROWTH=0 \
   -sEXPORTED_FUNCTIONS=$EXPORTS \
   -sEXPORTED_RUNTIME_METHODS=cwrap,ccall,UTF8ToString,HEAPF64 \
   -o web/engine/psc_engine.mjs

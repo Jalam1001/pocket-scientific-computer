@@ -5,7 +5,7 @@
 // engine, and math input is never executed as JavaScript. Schema: psc-ast/1
 // (web/psc-ast-1.schema.json, docs/AST.md).
 
-export const AST_VERSION = "psc-ast/3";
+export const AST_VERSION = "psc-ast/4";
 export class MathError extends Error {
   constructor(message, pos = 0, kind = "syntax") { super(message); this.pos = pos; this.kind = kind; }
 }
@@ -607,13 +607,17 @@ export function stripAst(n) { return JSON.parse(JSON.stringify(n)); }
 export const ADV_FUNCS = new Set(["gamma", "beta", "erf", "erfc", "zeta", "besselj", "bessely", "besseli", "besselk", "ellipk", "ellipe", "ellipf", "hyp2f1", "hyp1f1",
   "legendre", "hermite", "laguerre", "chebyshevt", "chebyshevu", "grad", "div", "curl", "laplacian", "jacobian", "hessian", "factor", "apart", "simplify", "together", "cancel",
   "subs", "idiff", "nderiv", "isprime", "nextprime", "prime", "factorint", "gcd", "lcm", "powmod", "invmod", "binomial", "factorial", "fib", "fibonacci", "lucas", "catalan",
-  "seq", "truthtable", "and", "or", "not", "xor", "implies", "expand"]);
+  "seq", "truthtable", "and", "or", "not", "xor", "implies", "expand",
+  // v0.6.1 linear algebra, differential equations, transforms, signals
+  "det", "inv", "rank", "trace", "transpose", "ctranspose", "eig", "eigvals", "lu", "qr", "chol", "svd", "expm", "pinv", "cond", "norm", "mmul", "madd", "msub", "mpow", "linsolve", "lstsq", "dot", "cross", "eye",
+  "odesolve", "dsolve", "bvp", "heat", "wave", "laplace2d", "laplace", "invlaplace", "fourier", "ifourier", "fourierseries",
+  "fft", "ifft", "dft", "spectrum", "convolve", "xcorr", "filter", "fir", "butter2", "freqz"]);
 const ADV_RE = new RegExp("(^|[^A-Za-z_\\d.])(" + [...ADV_FUNCS].join("|") + ")\\s*\\(");
 const texEsc = (s) => s.replace(/[\\{}_^#&%$~]/g, (c) => ({ "\\": "\\backslash ", "{": "\\{", "}": "\\}", "_": "\\_", "^": "\\hat{}", "#": "\\#", "&": "\\&", "%": "\\%", "$": "\\$", "~": "\\sim " })[c]);
 function advText(src) { return ADV_RE.test(src) || /\[/.test(src); }
 
 // ---------------- v0.5: computer algebra commands (parsed here, computed in C/WASM) ----------------
-export const AST_COMPAT = ["psc-ast/1", "psc-ast/2", "psc-ast/3"];
+export const AST_COMPAT = ["psc-ast/1", "psc-ast/2", "psc-ast/3", "psc-ast/4"];
 const CAS_CMDS = new Set(["diff", "integrate", "int", "nintegrate", "limit", "lim", "taylor", "series", "solve", "sum", "prod"]);
 const CAS_TYPES = new Set(["deriv", "integral", "limit", "series", "solve", "sum", "prod"]);
 function splitTop(s, sep) {
@@ -699,7 +703,7 @@ function tryCasLatex(src) {
   return node ? doc("latex", src, node) : null;
 }
 export function parseLatex(text) {
-  let src = String(text).replace(/\\Gamma\s*(?=\(|\\left)/g, "\\operatorname{gamma}").replace(/\\zeta\s*(?=\(|\\left)/g, "\\operatorname{zeta}");
+  let src = String(text).replace(/\\mathcal\{L\}\^\{-1\}\s*\\left\\\{([\s\S]*?)\\right\\\}/g, "\\operatorname{invlaplace}\\left($1, s, t\\right)").replace(/\\mathcal\{L\}\s*\\left\\\{([\s\S]*?)\\right\\\}/g, "\\operatorname{laplace}\\left($1, t, s\\right)").replace(/\\Gamma\s*(?=\(|\\left)/g, "\\operatorname{gamma}").replace(/\\zeta\s*(?=\(|\\left)/g, "\\operatorname{zeta}");
   let dir = 0;
   const m = /\\lim_\{\s*([A-Za-z]\w*|\\[A-Za-z]+)\s*\\to\s*([^{}]*?)\s*\^\s*\{?\s*([+-])\s*\}?\s*\}/.exec(src);
   if (m) { dir = m[3] === "+" ? 1 : -1; src = src.slice(0, m.index) + "\\lim_{" + m[1] + "\\to " + m[2] + "}" + src.slice(m.index + m[0].length); }
@@ -710,7 +714,7 @@ export function parseLatex(text) {
 }
 export function parseExpr(engine, text) {
   const src = String(text);
-  if (advText(src) || /^\s*(sum|prod|product)\s*\(/.test(src)) return doc("expr", src, { type: "cas", text: src.trim() });
+  if (advText(src) || /^\s*(sum|prod|product)\s*\(/.test(src)) { const hd = /^\s*([A-Za-z]\w*)\s*\(/.exec(src); return doc("expr", src, { type: "cas", text: src.trim(), ...(hd && ADV_FUNCS.has(hd[1]) ? { fn: hd[1] } : {}) }); }
   let cas;
   try { cas = tryCasExpr(engine, src); } catch (e) { if (/^\s*(limit|sum|prod|product|integrate|diff|taylor|series|solve|nintegrate)\s*\(/.test(src)) return doc("expr", src, { type: "cas", text: src.trim() }); throw e; }
   if (cas) return cas;
@@ -758,7 +762,7 @@ function casCompute(engine, root, opts) {
   const r = engine.cas(expr);
   if (!r.ok) return { ok: false, status: r.status, ...(r.status === "unsupported" ? { unsupported: [r.detail] } : {}), detail: r.detail, expr, cas: true };
   const approx = Array.isArray(r.approx) ? r.approx : r.approx;
-  return { ok: true, status: "ok", cas: true, op: r.op, text: r.exact, latex: r.latex, approx, numeric: r.numeric, method: r.method, errorEstimate: r.errorEstimate, note: r.note, roots: r.roots, rootsLatex: r.rootsLatex, expr };
+  return { ok: true, status: "ok", cas: true, op: r.op, text: r.exact, latex: r.latex, approx, numeric: r.numeric, method: r.method, errorEstimate: r.errorEstimate, note: r.note, roots: r.roots, rootsLatex: r.rootsLatex, expr, ...(r.data ? { data: r.data } : {}) };
 }
 export function solveTarget(root) { // equation in exactly one unknown that is not a graph form
   if (!root || root.type !== "eq" || graphTarget(root)) return null;

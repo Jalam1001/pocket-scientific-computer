@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1 (2026-12-12) - Part 2: Linear Algebra, Differential Equations and Integral Transforms (pre-release; 0.5.0 stays stable)
+- WORK workspaces (Linear Algebra, Differential Equations, Transforms, Signals) with structured input, examples, KaTeX results, plots, CSV export, Web Worker + CANCEL.
+- C/WASM linear algebra (det/inv/rank/eig/LU/QR/Cholesky/SVD/expm/pinv/lstsq/norms; complex arithmetic, det, inv, linsolve), ODE solvers (Euler, Heun, RK4, RK45, backward Euler, BDF2), exact constant-coefficient dsolve, FD BVP, heat/wave/Laplace PDEs, Laplace/inverse Laplace, Fourier table, Fourier series, FFT (radix-2 + Bluestein), spectrum, convolution/correlation, FIR/IIR filters.
+- Fixed the overoptimistic infinite-product error estimate (log1p + conservative bound).
+- psc-ast/4; API ops linalg/ode/transform/signal with machine-readable TOOLS entries.
+- Tests: tests/test_num.mjs (90 checks), tests/oracle_num.py (49/49 agree with NumPy/SciPy/SymPy/mpmath), tests/work_check.py (browser).
+
 ## 0.6.0 (2026-12-11) - Advanced Algebra and Calculus (pre-release; 0.5.0 stays stable)
 - Symbolic algebra in C/WASM: factor, expand, simplify, apart, polynomial gcd/lcm, subs, exact complex algebra, simultaneous equations.
 - Calculus: higher-order and implicit derivatives, grad/div/curl/laplacian, Jacobian, Hessian, double/triple integrals, the Bose-Einstein integral rule, one-sided limits, infinite sums and products, nderiv.

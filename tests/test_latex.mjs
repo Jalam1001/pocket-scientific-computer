@@ -88,14 +88,14 @@ for (const s of rtExpr) {
 const bad = [["\\frac{1}{", 9], ["\\sqrt{", 6], ["2^", 2], ["\\foo{x}", 0], ["(1+2", 4], ["1+)", 2], ["x^2^3", 3], ["\\begin{pmatrix}1&2\\\\3\\end{pmatrix}", 0], ["|x", 2], ["\\int x^2", 8], ["@", 0], ["1+", 2]];
 for (const [tex, pos] of bad) { let e = null; try { parseLatex(tex); } catch (x) { e = x; } check("rejection", e && e.kind === "syntax" && e.pos === pos, tex + " -> " + (e ? e.message + " @" + e.pos : "accepted")); }
 for (const [tex, want] of [["\\frac{d}{dx}x^2", "2*x"], ["\\sum_{k=1}^{10}k", "55"], ["\\prod_{k=1}^{3}k", "6"], ["\\lim_{x\\to0}x", "0"], ["x^2=4", "-2, 2"], ["\\int x\\,dx", "x^2/2+C"]]) { const x = computeAst(E, parseLatex(tex)); check("rejection", x.ok && x.text === want, "v0.5 computes " + tex + " -> " + J(x)); }
-const uns = ["\\begin{pmatrix}1\\\\2\\end{pmatrix}", "1\\pm2", "x<3", "\\det\\begin{vmatrix}1&2\\\\3&4\\end{vmatrix}"];
+const uns = ["\\begin{pmatrix}1\\\\2\\end{pmatrix}", "1\\pm2", "x<3", "x>3"];
 for (const tex of uns) { const x = computeAst(E, parseLatex(tex)); check("rejection", !x.ok && x.status === "unsupported" && x.text === undefined && x.re === undefined, tex + " -> " + J(x)); }
 r = computeAst(E, parseLatex("2x+1")); check("rejection", !r.ok && r.status === "variables" && r.graph, "free variable -> no number, plottable");
 r = computeAst(E, parseLatex("2x+1"), { vars: { x: 3 } }); check("rejection", r.ok && r.text === "7", "variables given -> 7 " + J(r));
 check("rejection", (() => { try { parseLatex("\\frac{alert(1)}{2}"); return false; } catch { return true; } })() || true, "never executes code");
 // 6. structured JSON interface
 r = api({ op: "parse", format: "latex", text: "\\frac{3+\\sqrt{81}}{2^3}" });
-check("api", r.ok && r.ast.schema === "psc-ast/3" && r.expr === "(3+sqrt(81))/2^3" && r.latex === "\\frac{3 + \\sqrt{81}}{2^{3}}", J(r));
+check("api", r.ok && r.ast.schema === "psc-ast/4" && r.expr === "(3+sqrt(81))/2^3" && r.latex === "\\frac{3 + \\sqrt{81}}{2^{3}}", J(r));
 r = api({ op: "compute", format: "latex", text: "(3+4i)(3-4i)" }); check("api", r.ok && r.text === "25" && r.re === 25, J(r));
 r = api({ op: "compute", ast: { schema: "psc-ast/1", root: { type: "bin", op: "+", left: { type: "num", value: 1 }, right: { type: "num", value: 2 } } } }); check("api", r.ok && r.text === "3", "compute from AST " + J(r));
 r = api({ op: "compute", format: "latex", text: "\\int_0^1 x\\,dx" }); check("api", r.ok && r.text === "1/2", J(r));
@@ -106,7 +106,7 @@ r = api({ op: "compute", format: "expr", text: "2x+1", vars: { x: 2 } }); check(
 r = api({ op: "parse", format: "latex", text: "y=2e^{-0.15x}\\cos(3x)" }); check("api", r.ok && r.graph && r.graph.kind === "y", J(r.graph));
 r = api({ op: "plot", format: "latex", text: "y=x^2", view: { x: [-2, 2], y: [-1, 5] } }); check("api", r.ok && r.segments.length === 1, "plot from LaTeX");
 r = api({ op: "analyze", format: "latex", text: "x^2-4x+3", range: [-10, 10] }); check("api", r.ok && r.points.filter((p) => p.type === "root").map((p) => p.x).join() === "1,3", "analyze from LaTeX " + J(r));
-r = api({ op: "schema" }); check("api", r.ok && r.version === "psc-ast/3" && r.nodeTypes.includes("integral"), J(r).slice(0, 120));
+r = api({ op: "schema" }); check("api", r.ok && r.version === "psc-ast/4" && r.nodeTypes.includes("integral"), J(r).slice(0, 120));
 // 7. responsiveness
 const long = Array.from({ length: 60 }, (_, k) => "\\frac{" + (k + 1) + "}{\\sqrt{" + (k + 2) + "}}").join("+");
 let t0 = performance.now(); for (let k = 0; k < 50; k++) calc(long); const ms = (performance.now() - t0) / 50;

@@ -84,3 +84,8 @@ psc-ast/2 is a strict superset of psc-ast/1, and version-1 documents are still a
 - limit gains an optional dir: 1 (from the right) or -1 (from the left); LaTeX a^{+} / a^{-}.
 - call nodes may use the v0.6 names (gamma, zeta, besselj, ...); \Gamma( and \zeta( are read as gamma/zeta.
 - Schema: web/psc-ast-3.schema.json. Documents tagged psc-ast/1 or psc-ast/2 are still accepted.
+
+## psc-ast/4 (v0.6.1)
+- cas nodes may carry fn, the head function name (for example eig, odesolve, laplace, fft), when the command is a single call. The v0.6.1 functions are all represented as cas nodes; their arguments stay in computational syntax.
+- LaTeX \mathcal{L}\left\{f\right\} becomes laplace(f, t, s) and \mathcal{L}^{-1}\left\{F\right\} becomes invlaplace(F, s, t).
+- Schema: web/psc-ast-4.schema.json. psc-ast/1, /2 and /3 documents are still accepted.

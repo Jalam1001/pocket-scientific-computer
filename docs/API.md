@@ -90,3 +90,12 @@ Example:
 - {op: "schema"} returns the TOOLS array (name, description, input) for deterministic tool calling by an outside assistant. The app itself uses no AI.
 - Vectors and matrices use [a, b] and [[a, b], [c, d]]; one-sided limits pass a 4th argument of 1 (right) or -1 (left).
 - See docs/CAPABILITIES.md for every function name.
+
+## v0.6.1: ops linalg, ode, transform, signal (all computed in C/WASM)
+Request {op, fn, args}. args are JSON values: numbers, nested arrays for vectors/matrices, and strings for expressions, symbols or complex entries ("1+2*i"). The call becomes fn(arg, ...) in the engine; unknown fn values are rejected. The {op: "schema"} TOOLS entries list every fn with its signature (machine-readable).
+- linalg: det inv rank trace transpose ctranspose eig eigvals lu qr chol svd expm pinv cond norm mmul madd msub mpow linsolve lstsq dot cross eye
+- ode: odesolve(F, Y, t, Y0, t0, t1, method, h_or_tol[, exact|invariant]) with method euler|heun|rk4|rk45|beuler|bdf2; dsolve([a,b,c], t, [y0, y0'][, d]); bvp(f, [y, yp], x, a, b, ya, yb, N[, exact]); heat(alpha, L, T, f0, x, t, nx, nt[, exact]); wave(c, L, T, f, g, x, t, nx, nt[, exact]); laplace2d(top, bottom, left, right, x, y, n[, exact])
+- transform: laplace(f, t, s); invlaplace(F, s, t); fourier(f, t, w); ifourier(F, w, t); fourierseries(f, x, L, n)
+- signal: fft(x) ifft(X) dft(x) spectrum(expr, t, fs, N) convolve(a, b) xcorr(a, b) filter(b, a, x) fir(taps, fc, fs[, highpass]) butter2(fc, fs) freqz(b, a, n, fs)
+Responses: {ok, op, exact (text), latex, numeric, method, errorEstimate (residual / max error / drift), note, data}. data holds the numbers for plots and CSV: matrices (matrix, values, vectors, s, U, V, P, L, R, Q as nested arrays; complex entries as [re, im]); ODE/BVP {x, ys, labels, exact?}; PDE {x, snaps:[{t, u}]} or {n, z} grids; FFT lists {re, im}; spectra {x, ys, peaks, time}. Errors: {ok: false, status: error|unsupported|divergent, detail}. Nothing is ever fabricated.
+Example: {"op":"linalg","fn":"eig","args":[[[2,-1,0],[-1,2,-1],[0,-1,2]]]}.
