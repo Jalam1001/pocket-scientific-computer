@@ -1,20 +1,32 @@
-// Pocket Scientific Computer - JSON-in / JSON-out API layer (v0.3, v0.4 adds parse/compute/convert/render/schema).
+// Pocket Scientific Computer - JSON-in / JSON-out API layer (v0.3, v0.4 adds parse/compute/convert/render/schema, v0.5 adds cas/diff/integrate/nintegrate/limit/series/solve).
 // A structured entry point for scripts and future AI agents: every request is
 // a plain JSON object, every answer is a plain JSON object. It only marshals
 // data; all mathematics runs in the C/WASM engine. See docs/API.md.
-import { AST_VERSION, MathError, parseLatex, parseExpr, toLatex, toExpr, computeAst, graphTarget, analyzeAst } from "./psc-math.js";
-export const NODE_TYPES = ["num", "const", "var", "ans", "neg", "bin", "call", "eq", "def", "rel", "system", "piecewise", "vector", "matrix", "sum", "prod", "integral", "deriv", "limit"];
+import { AST_VERSION, AST_COMPAT, MathError, parseLatex, parseExpr, toLatex, toExpr, computeAst, graphTarget, analyzeAst } from "./psc-math.js";
+export const NODE_TYPES = ["num", "const", "var", "ans", "neg", "bin", "call", "eq", "def", "rel", "system", "piecewise", "vector", "matrix", "sum", "prod", "integral", "deriv", "limit", "series", "solve"];
 export function createApi(engine) {
   const G = engine.graph;
   const SLOT_A = 14, SLOT_B = 15; // scratch slots reserved for API calls (the UI uses 0-13)
   const KIND = { cartesian: 0, parametric: 1, polar: 2 };
   const VAR = { cartesian: "x", parametric: "t", polar: "theta" };
   function toDoc(req) {
-    if (req.ast) { const d = req.ast.root ? req.ast : { schema: AST_VERSION, root: req.ast }; if (d.schema && d.schema !== AST_VERSION) throw new MathError("Unsupported AST schema " + d.schema); return d; }
+    if (req.ast) { const d = req.ast.root ? req.ast : { schema: AST_VERSION, root: req.ast }; if (d.schema && !AST_COMPAT.includes(d.schema)) throw new MathError("Unsupported AST schema " + d.schema); return d; }
     const fmt = req.format || "expr";
     if (fmt === "latex") return parseLatex(req.text);
     if (fmt === "expr") return parseExpr(engine, req.text);
     throw new MathError("format must be latex or expr");
+  }
+  const bnd = (x) => (typeof x === "number" ? (Number.isFinite(x) ? { type: "num", value: x } : x > 0 ? { type: "const", name: "inf" } : { type: "neg", arg: { type: "const", name: "inf" } })
+    : /^\s*\+?(inf|oo|infinity)\s*$/.test(x) ? { type: "const", name: "inf" } : /^\s*-(inf|oo|infinity)\s*$/.test(x) ? { type: "neg", arg: { type: "const", name: "inf" } } : (req0.format === "latex" ? parseLatex(String(x)) : parseExpr(engine, String(x))).root);
+  let req0 = {};
+  function casOp(req, make) { // {format, text (body or equation) | ast, var}
+    req0 = req;
+    let body;
+    if (req.ast) body = toDoc(req).root;
+    else if ((req.format || "expr") === "expr" && /=/.test(req.text)) { const [l, r] = String(req.text).split("="); body = { type: "eq", left: parseExpr(engine, l).root, right: parseExpr(engine, r).root }; }
+    else if (req.format === "latex" && /=/.test(req.text)) { const [l, r] = String(req.text).split("="); body = { type: "eq", left: parseLatex(l).root, right: parseLatex(r).root }; }
+    else body = toDoc(req).root;
+    return computeAst(engine, { schema: AST_VERSION, root: make(body, req.var || "x") }, { vars: req.vars });
   }
   const safe = (f) => { try { return f(); } catch { return null; } };
   function prep(req) {
@@ -71,7 +83,14 @@ export function createApi(engine) {
       if (to === "latex") out.latex = toLatex(d.root); else if (to === "expr") out.expr = toExpr(d.root); else out.ast = d;
       return out;
     },
-    schema: () => ({ ok: true, version: AST_VERSION, nodeTypes: NODE_TYPES, url: "psc-ast-1.schema.json" }),
+    schema: () => ({ ok: true, version: AST_VERSION, nodeTypes: NODE_TYPES, url: "psc-ast-2.schema.json" }),
+    cas: (req) => engine.cas(String(req.text)),
+    diff: (req) => casOp(req, (b, v) => ({ type: "deriv", order: req.order || 1, var: v, body: b, ...(req.partial ? { partial: true } : {}) })),
+    integrate: (req) => casOp(req, (b, v) => ({ type: "integral", var: v, body: b, ...(req.from !== undefined ? { from: bnd(req.from), to: bnd(req.to) } : {}) })),
+    nintegrate: (req) => casOp(req, (b, v) => ({ type: "integral", var: v, body: b, from: bnd(req.from), to: bnd(req.to), numeric: true })),
+    limit: (req) => casOp(req, (b, v) => ({ type: "limit", var: v, to: bnd(req.to), body: b })),
+    series: (req) => casOp(req, (b, v) => ({ type: "series", var: v, at: bnd(req.at || 0), order: req.order || 5, body: b })),
+    solve: (req) => casOp(req, (b, v) => ({ type: "solve", var: v, eq: b.type === "eq" ? b : { type: "eq", left: b, right: { type: "num", value: 0 } } })),
     info: () => ({ ok: true, version: engine.version, ops: Object.keys(handlers), functions: engine.functions().map((f) => f.name), constants: engine.constants().map((c) => c.symbol) }),
   };
   return function call(request) {

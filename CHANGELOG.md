@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 (2026-12-11) - Computer Algebra and Calculus
+- New C/WASM computer algebra engine (engine/src/cas.c): symbolic and partial derivatives, indefinite and definite integrals, improper integrals (Laplace and Beta-function rules), numerical integration with error estimates (adaptive Gauss-Kronrod), divergence flags, limits (L'Hopital), Taylor/Maclaurin series, polynomial and numeric equation solving, exact answers with numerical approximations.
+- LaTeX and standard input: \frac{d}{dx}, \int, \lim, \sum, \operatorname{taylor}/solve(...), equations; diff/integrate/nintegrate/limit/taylor/solve/sum commands.
+- AST psc-ast/2 (series, solve; calculus nodes executable); API ops cas, diff, integrate, nintegrate, limit, series, solve.
+- Tests: tests/test_cas.mjs (76 checks incl. the 7 acceptance problems x LaTeX/standard x UI path/API), UI acceptance in tests/latex_check.py.
+
 ## 0.4.0 (2026-12-11)
 - LaTeX mode: typed or pasted LaTeX, live KaTeX preview (bundled offline), CALCULATE, PLOT, copy as LaTeX or computational syntax, EXPR mode, examples.
 - Common math AST psc-ast/1 with JSON schema; API ops parse, compute, convert, render, schema; plot/analyze accept LaTeX or AST.

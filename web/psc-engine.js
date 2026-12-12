@@ -7,6 +7,7 @@ export async function loadEngine(createPscEngine, options = {}) {
   const w = (name, ret, args) => M.cwrap(name, ret, args);
   const evalStr = w("psc_eval_to_string", "string", ["string"]);
   const convStr = w("psc_convert_to_string", "string", ["string", "string", "string"]);
+  const casStr = w("psc_cas", "string", ["string"]);
   const lastError = w("psc_last_error", "number", []);
   const lastPos = w("psc_last_error_pos", "number", []);
   const lastDetail = w("psc_last_error_detail", "string", []);
@@ -19,6 +20,7 @@ export async function loadEngine(createPscEngine, options = {}) {
   const api = {
     version: w("psc_version", "string", [])(),
     evaluate: (expr) => result(evalStr(expr)),
+    cas: (cmd) => JSON.parse(casStr(String(cmd))), // v0.5 computer algebra (C/WASM)
     convert: (expr, from, to) => result(convStr(expr, from, to)),
     storeAns: w("psc_store_ans", null, []),
     setAngle: w("psc_set_angle_mode", null, ["number"]),

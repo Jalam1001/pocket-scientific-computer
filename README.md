@@ -116,3 +116,23 @@ Tap **LaTeX** in the top bar, then type or paste LaTeX such as \frac{3+\sqrt{81}
 Notation that cannot be computed yet, such as integrals, derivatives, sums, matrices and systems, is still rendered, and is reported as needing a future capability.
 
 Docs: docs/LATEX.md (grammar and limits), docs/AST.md (math AST psc-ast/1, schema in web/psc-ast-1.schema.json), docs/API.md (JSON interface).
+
+## Computer algebra and calculus (v0.5)
+
+Open the **LaTeX** screen, then type LaTeX, or switch to **EXPR** for standard syntax, and press **CALCULATE**.
+
+| Task | LaTeX | Standard syntax |
+|---|---|---|
+| Derivative | \frac{d}{dx}\left(x^3+2x^2+5x\right) | diff(x^3+2x^2+5x, x) |
+| Partial derivative | \frac{\partial}{\partial y}(x^2y) | diff(x^2*y, y) |
+| Integral | \int_0^\infty \frac{x^2}{(x^2+4)^3}\,dx | integrate(x^2/(x^2+4)^3, x, 0, inf) |
+| Numerical integral | | nintegrate(e^(-x^2), x, 0, 1) |
+| Solve | x^3-6x^2+11x-6=0 | solve(x^3-6x^2+11x-6=0, x) |
+| Limit | \lim_{x\to 0}\frac{\sin x}{x} | limit(sin(x)/x, x, 0) |
+| Series | \operatorname{taylor}(e^x, x, 0, 5) | taylor(e^x, x, 0, 5) |
+
+- All computation runs in the C/WASM engine (engine/src/cas.c), offline.
+- Exact answers come with a numerical value.
+- Numerical answers show an error estimate where one applies.
+- Divergent and unsupported problems are flagged, and no value is shown.
+- See docs/RELEASE-NOTES-v0.5.0.md, docs/API.md and docs/AST.md.

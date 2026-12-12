@@ -1,7 +1,7 @@
 // Pocket Scientific Computer - LaTeX mode (v0.4). UI only: parsing and
 // conversion live in psc-math.js (no evaluation), every number comes from the
 // C/WASM engine, rendering is the locally bundled KaTeX (vendor/katex).
-import { parseLatex, parseExpr, toLatex, toExpr, computeAst, graphTarget, analyzeAst } from "./psc-math.js";
+import { parseLatex, parseExpr, toLatex, toExpr, computeAst, graphTarget, analyzeAst, solveTarget, isCas } from "./psc-math.js";
 
 export const TEX_EXAMPLES = [
   { name: "Fraction with root = 1.5", text: "\\frac{3+\\sqrt{81}}{2^3}" },
@@ -9,17 +9,29 @@ export const TEX_EXAMPLES = [
   { name: "ln(e\u2075) + \u221a49 = 12", text: "\\ln(e^5)+\\sqrt{49}" },
   { name: "Complex: (3+4i)(3\u22124i) = 25", text: "(3+4i)(3-4i)" },
   { name: "Damped oscillation \u2192 PLOT", text: "y=2e^{-0.15x}\\cos(3x)" },
-  { name: "Definite integral (not computed yet)", text: "\\int_0^\\pi x^2\\sin(x)\\,dx" },
+  { name: "Definite integral = \u03c0\u00b2 \u2212 4", text: "\\int_0^\\pi x^2\\sin(x)\\,dx" },
   { name: "Nested fraction", text: "\\frac{1+\\frac{1}{1+\\frac{1}{2}}}{3}" },
   { name: "nth root and log base", text: "\\sqrt[3]{27}+\\log_2 8" },
   { name: "Euler's identity", text: "e^{i\\pi}+1" },
   { name: "Matrix (render only)", text: "\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}" },
-  { name: "Derivative (render only)", text: "\\frac{d}{dx}\\left(x^3\\right)" },
-  { name: "Summation (render only)", text: "\\sum_{k=1}^{10} k^2" },
+  { name: "Derivative d/dx x\u00b3", text: "\\frac{d}{dx}\\left(x^3\\right)" },
+  { name: "Summation \u03a3k\u00b2 = 385", text: "\\sum_{k=1}^{10} k^2" },
   { name: "System of equations (render only)", text: "\\begin{cases}2x+y=5\\\\x-y=1\\end{cases}" },
   { name: "Polar rose \u2192 PLOT", text: "r=4\\cos(3\\theta)" },
   { name: "Logistic function \u2192 PLOT", text: "f(x)=\\frac{1}{1+e^{-x}}" },
   { name: "Python-style expression", mode: "expr", text: "math.sqrt(2)**2 + 3*(4+1)" },
+  { name: "CAS: d/dx (x\u00b3+2x\u00b2+5x)", text: "\\frac{d}{dx}\\left(x^3+2x^2+5x\\right)" },
+  { name: "CAS: \u222b\u2080\u00b2 x\u00b2 dx = 8/3", text: "\\int_0^2 x^2\\,dx" },
+  { name: "CAS: \u222b\u2080^\u221e x\u00b2/(x\u00b2+4)\u00b3 dx = \u03c0/128", text: "\\int_0^\\infty \\frac{x^2}{(x^2+4)^3}\\,dx" },
+  { name: "CAS: \u222b\u2080^\u221e x\u00b2e^{\u22122x}cos 3x dx", text: "\\int_0^{\\infty} x^2 e^{-2x}\\cos(3x)\\,dx" },
+  { name: "CAS: solve x\u00b3\u22126x\u00b2+11x\u22126 = 0", text: "x^3-6x^2+11x-6=0" },
+  { name: "CAS: lim sin(x)/x", text: "\\lim_{x\\to 0}\\frac{\\sin x}{x}" },
+  { name: "CAS: Maclaurin series of e^x", text: "\\operatorname{taylor}\\left(e^x, x, 0, 5\\right)" },
+  { name: "CAS: partial derivative \u2202/\u2202y", text: "\\frac{\\partial}{\\partial y}\\left(x^2y+\\sin(xy)\\right)" },
+  { name: "CAS: indefinite \u222b x e^x dx", text: "\\int x e^x\\,dx" },
+  { name: "CAS: numerical integral with error", mode: "expr", text: "nintegrate(e^(-x^2), x, 0, 1)" },
+  { name: "CAS: divergent \u222b\u2081^\u221e 1/x dx", text: "\\int_1^\\infty \\frac{1}{x}\\,dx" },
+  { name: "CAS: no elementary antiderivative", text: "\\int e^{x^2}\\,dx" },
 ];
 
 export function initTex(engine, ui) {
@@ -60,7 +72,9 @@ export function initTex(engine, ui) {
       const a = analyzeAst(root2), g = graphTarget(root2);
       if (a.unsupported.length) setNote("warn", "\u26a0 Recognised. Computing " + esc(a.unsupported.join(", ")) + " needs a future capability.");
       else if (g) setNote("info", "Graphable function of " + (g.var === "theta" ? "\u03b8" : g.var) + (g.params.length ? " with parameters " + esc(g.params.join(", ")) : "") + ": press PLOT.");
-      else if (root2.type === "eq") setNote("warn", "\u26a0 Recognised as an equation. Solving equations needs a future capability.");
+      else if (solveTarget(root2)) setNote("info", "Equation in " + esc(solveTarget(root2).var) + ": press CALCULATE to solve it.");
+      else if (root2.type === "eq") setNote("warn", "\u26a0 Equations with several unknowns: solving systems needs a future capability.");
+      else if (isCas(root2)) setNote("ok", "Ready: press CALCULATE (computer algebra, exact where possible).");
       else setNote("ok", "Ready: press CALCULATE.");
     }
     metrics.updateMs.push(performance.now() - t0); if (metrics.updateMs.length > 200) metrics.updateMs.shift();
@@ -71,10 +85,15 @@ export function initTex(engine, ui) {
     const r = computeAst(engine, st.doc);
     if (r.ok) {
       st.last = r; res.hidden = false;
-      render(resMath, (st.doc.root.type === "num" ? "" : toLatex(st.doc.root) + " = ") + r.latex);
-      setNote("ok", "\u2714 Computed by the C engine (" + (engine.getAngle() ? "RAD" : "DEG") + ").");
+      render(resMath, r.roots ? toLatex(st.doc.root.type === "solve" ? st.doc.root.eq : st.doc.root) + " \\;\\Longrightarrow\\; " + r.latex : (st.doc.root.type === "num" ? "" : toLatex(st.doc.root) + " = ") + r.latex, !(r.roots || r.op === "series"));
+      if (r.cas) {
+        const ap = typeof r.approx === "number" && String(r.approx) !== r.text ? " \u2248 " + Number(r.approx.toPrecision(12)) : "";
+        const er = typeof r.errorEstimate === "number" && r.numeric ? " (error estimate \u00b1" + r.errorEstimate.toExponential(1) + ")" : "";
+        setNote(r.numeric ? "info" : "ok", (r.numeric ? "\u2248 Numerical result" : "\u2714 Exact result") + ap + er + ". " + esc(r.method || "") + (r.note ? ". " + esc(r.note) : ""));
+      } else setNote("ok", "\u2714 Computed by the C engine (" + (engine.getAngle() ? "RAD" : "DEG") + ").");
     } else if (r.status === "unsupported") setNote("warn", "\u26a0 Not computed yet: " + esc(r.unsupported.join(", ")) + ". This needs a future capability, so no value is shown.");
     else if (r.status === "graph" || (r.status === "variables" && r.graph)) setNote("info", esc(r.detail));
+    else if (r.status === "divergent") setNote("warn", "\u26a0 Divergent: " + esc(r.detail));
     else setNote("err", "\u2716 " + esc(r.detail));
   }
   function plot() {

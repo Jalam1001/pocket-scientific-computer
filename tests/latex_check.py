@@ -59,10 +59,9 @@ with sync_playwright() as p:
     load(page, 5)
     check("integral renders (\u222b present)", "\u222b" in page.inner_text("#tPrev .katex-mathml"))
     page.click("#tCalc"); page.wait_for_timeout(120)
-    note = page.inner_text("#tNote")
-    check("integral reported unsupported, no number shown", "future capability" in note and not page.is_visible("#tRes") and last(page) is None, note)
-    shot(page, "05-latex-integral-unsupported")
-    for i, name in [(9, "matrix"), (10, "derivative"), (11, "sum"), (12, "system")]:
+    check("v0.5: integral computed exactly = pi^2-4", last(page) == "pi^2-4" and page.is_visible("#tRes"), last(page))
+    shot(page, "05-latex-integral-exact")
+    for i, name in [(9, "matrix"), (12, "system")]:
         load(page, i); page.click("#tCalc"); page.wait_for_timeout(80)
         check(name + ": unsupported notice, no value", "future capability" in page.inner_text("#tNote") and last(page) is None)
     # malformed input
@@ -96,6 +95,33 @@ with sync_playwright() as p:
     if vis:
         page.keyboard.press("Escape"); page.wait_for_timeout(200)
         page.evaluate("[...document.querySelectorAll('.sheet')].forEach(s => s.hidden = true)")
+    # v0.5 computer algebra acceptance tests in the UI, LaTeX and standard (EXPR) input
+    ACC = [(16, "diff(x^3+2x^2+5x, x)", "3*x^2+4*x+5", "20-cas-derivative"), (17, "integrate(x^2, x, 0, 2)", "8/3", "21-cas-definite"),
+           (18, "integrate(x^2/(x^2+4)^3, x, 0, inf)", "pi/128", "22-cas-improper-pi-128"), (19, "integrate(x^2*e^(-2x)*cos(3x), x, 0, inf)", "-92/2197", "23-cas-laplace"),
+           (20, "solve(x^3-6x^2+11x-6=0, x)", "1, 2, 3", "24-cas-solve"), (21, "limit(sin(x)/x, x, 0)", "1", "25-cas-limit"),
+           (22, "taylor(e^x, x, 0, 5)", "1+x+x^2/2+x^3/6+x^4/24+x^5/120", "26-cas-maclaurin")]
+    for i, std, want, sh in ACC:
+        load(page, i); page.click("#tCalc"); page.wait_for_timeout(150)
+        check("UI LaTeX acceptance " + std + " = " + want, last(page) == want and page.is_visible("#tRes") and mml(page, "#tResMath", "math") >= 1, last(page))
+        shot(page, sh)
+        page.click("#tModeExpr"); typ(page, std); page.click("#tCalc"); page.wait_for_timeout(150)
+        check("UI standard acceptance " + std + " = " + want, last(page) == want, last(page))
+        page.click("#tModeTex"); page.wait_for_timeout(100)
+    shot_after = None
+    page.click("#tModeExpr"); typ(page, "diff(x^3+2x^2+5x, x)"); page.click("#tCalc"); page.wait_for_timeout(150); shot(page, "27-cas-standard-input"); page.click("#tModeTex")
+    load(page, 23); page.click("#tCalc"); page.wait_for_timeout(120)
+    check("UI partial derivative", last(page) == "x^2+x*cos(x*y)", last(page))
+    load(page, 24); page.click("#tCalc"); page.wait_for_timeout(120)
+    check("UI indefinite integral", last(page) == "x*e^x-e^x+C", last(page))
+    load(page, 25); page.click("#tCalc"); page.wait_for_timeout(150)
+    check("UI numerical integral shows error estimate", (last(page) or "").startswith("0.7468241328") and "error estimate" in page.inner_text("#tNote"), page.inner_text("#tNote"))
+    shot(page, "28-cas-numeric-error-estimate"); page.click("#tModeTex")
+    load(page, 26); page.click("#tCalc"); page.wait_for_timeout(150)
+    check("UI divergent integral flagged, no value", "Divergent" in page.inner_text("#tNote") and last(page) is None and not page.is_visible("#tRes"), page.inner_text("#tNote"))
+    shot(page, "29-cas-divergent")
+    load(page, 27); page.click("#tCalc"); page.wait_for_timeout(150)
+    check("UI unsupported case flagged, no value", "future capability" in page.inner_text("#tNote") and last(page) is None, page.inner_text("#tNote"))
+    shot(page, "30-cas-unsupported")
     # expression mode
     page.click("#tModeExpr"); typ(page, "math.sqrt(16)+2**3"); page.click("#tCalc"); page.wait_for_timeout(80)
     check("EXPR mode, Python-style input = 12", last(page) == "12")

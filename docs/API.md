@@ -61,3 +61,25 @@ Example:
     pscApi.call({op:"compute", format:"latex", text:"\\int_0^\\pi x^2\\sin(x)\\,dx"}) // {ok:false, status:"unsupported", unsupported:["definite integrals"]}
 
 The schema is in docs/AST.md and web/psc-ast-1.schema.json. No op ever evaluates input as JavaScript or Python.
+
+## v0.5 ops: computer algebra (all computed in C/WASM by psc_cas)
+
+| op | request | response |
+|---|---|---|
+| cas | text: computational syntax, e.g. "integrate(x^2, x, 0, 2)" | the raw engine JSON: {ok, op, exact, latex, approx, numeric, method, errorEstimate?, note?, roots?, arenaBytes} or {ok:false, status: "error"/"unsupported"/"divergent", detail} |
+| diff | format+text or ast, var, order?, partial? | compute result |
+| integrate | format+text, var, from?, to? (numbers, "inf", "-inf" or expressions) | compute result |
+| nintegrate | format+text, var, from, to | compute result (numeric: true, errorEstimate) |
+| limit | format+text, var, to | compute result |
+| series | format+text, var, at?, order? | compute result |
+| solve | format+text (equation, or an expression set to 0), var | compute result with roots[] and rootsLatex[] |
+
+compute also accepts any AST or text containing calculus nodes, and equations in one unknown, which it solves.
+
+- A CAS result has the form {ok:true, status:"ok", cas:true, text (exact, computational syntax), latex, approx, numeric, method, errorEstimate?, note?, roots?, expr}.
+- Failures have the form {ok:false, status: "unsupported" | "divergent" | "error", detail}. A failure never includes a number.
+
+Example:
+
+    pscApi.call({op:"compute", format:"latex", text:"\\int_0^\\infty \\frac{x^2}{(x^2+4)^3}\\,dx"}) // text "pi/128", approx 0.02454369260617026
+    pscApi.call({op:"solve", format:"expr", text:"x^3-6x^2+11x-6=0", var:"x"})                     // roots ["1","2","3"]

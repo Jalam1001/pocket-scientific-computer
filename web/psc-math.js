@@ -5,7 +5,7 @@
 // engine, and math input is never executed as JavaScript. Schema: psc-ast/1
 // (web/psc-ast-1.schema.json, docs/AST.md).
 
-export const AST_VERSION = "psc-ast/1";
+export const AST_VERSION = "psc-ast/2";
 export class MathError extends Error {
   constructor(message, pos = 0, kind = "syntax") { super(message); this.pos = pos; this.kind = kind; }
 }
@@ -381,7 +381,7 @@ class Parser {
     this.fail("Unsupported environment " + env, tok);
   }
 }
-export function parseLatex(text) { return doc("latex", String(text), new Parser(String(text)).top()); }
+function parseLatex0(text) { return doc("latex", String(text), new Parser(String(text)).top()); }
 
 // ---------------- conventional syntax -> AST (via the C parser's IR) ----------------
 function irToAst(code) {
@@ -417,7 +417,7 @@ function irParse(engine, s, off) {
   if (!ir.ok) throw new MathError(ir.detail, (ir.pos || 0) + off);
   return irToAst(ir.code);
 }
-export function parseExpr(engine, text) {
+function parseExpr0(engine, text) {
   const src = String(text);
   const m = /^\s*([A-Za-z]\w*)\s*(\(\s*([A-Za-z]\w*)\s*\))?\s*=(?!=)([\s\S]*)$/.exec(src);
   if (m && m[4].trim()) {
@@ -436,11 +436,12 @@ export function analyzeAst(root) {
     switch (n.type) {
       case "var": if (n.index) add("indexed variables"); if (n.vec) add("vector variables"); free.add(n.name); return;
       case "const": if (n.name === "inf") add("infinity"); return;
-      case "integral": add(n.from || n.to ? "definite integrals" : "indefinite integrals"); break;
-      case "deriv": add(n.partial ? "partial derivatives" : "derivatives"); break;
-      case "sum": add("summation"); break;
-      case "prod": add("products (\u220f)"); break;
-      case "limit": add("limits"); break;
+      case "integral": case "limit": case "series": case "sum": case "prod": case "solve": case "deriv": {
+        for (const k of ["body", "eq"]) if (n[k]) walk(n[k]);
+        const bv = n.var; if (bv) { const had = free.has(bv); for (const k of ["body", "eq"]) if (n[k] && !had) free.delete(bv); }
+        for (const k of ["from", "to", "at"]) if (n[k]) { const w = analyzeAst(n[k]); w.unsupported.filter((u) => u !== "infinity").forEach(add); w.freeVars.forEach((v) => free.add(v)); }
+        return;
+      }
       case "matrix": add("matrices"); break;
       case "vector": add("vectors and tuples"); break;
       case "system": add("systems of equations"); break;
@@ -466,7 +467,7 @@ const isNeg = (n) => n.type === "neg" || (n.type === "num" && n.value < 0);
 const precE = (n) => (n.type === "bin" ? PREC[n.op] : isNeg(n) ? 3 : 9);
 function fmtNum(v) { if (!Number.isFinite(v)) throw new MathError("Not a finite number", 0, "unsupported"); return String(v); }
 function unsup(what) { return new MathError("Not computable yet: " + what, 0, "unsupported"); }
-export function toExpr(n) {
+function toExpr0(n) {
   switch (n.type) {
     case "num": return fmtNum(n.value);
     case "const": if (n.name === "inf") throw unsup("infinity"); return n.name;
@@ -500,7 +501,7 @@ function latexNum(v) { const s = fmtNum(v); const m = /^(-?[\d.]+)e([+-]?\d+)$/.
 function wrapL(n, min, right) { const s = toLatex(n); return precL(n) < min || (right && isNeg(n)) ? "\\left(" + s + "\\right)" : s; }
 const args = (a) => "\\left(" + a.map(toLatex).join(", ") + "\\right)";
 function matrixL(m, env) { return "\\begin{" + env + "} " + m.rows.map((r) => r.map(toLatex).join(" & ")).join(" \\\\ ") + " \\end{" + env + "}"; }
-export function toLatex(n) {
+function toLatex0(n) {
   switch (n.type) {
     case "num": return latexNum(n.value);
     case "const": return { pi: "\\pi", e: "e", i: "i", inf: "\\infty" }[n.name];
@@ -579,7 +580,7 @@ export function graphTarget(root) {
 export function resultLatex(text) {
   return String(text).replace(/(-?[\d.]+)E([+-]?\d+)/g, (m, a, e) => a + " \\times 10^{" + Number(e) + "}").replace(/∠/g, "\\angle ").replace(/°/g, "^{\\circ}").replace(/−/g, "-");
 }
-export function computeAst(engine, root, opts = {}) {
+function computeAst0(engine, root, opts = {}) {
   if (root && root.root) root = root.root;
   const info = analyzeAst(root), g = graphTarget(root);
   if (root.type === "eq" || root.type === "def") {
@@ -600,3 +601,147 @@ export function computeAst(engine, root, opts = {}) {
   return { ok: true, status: "ok", text: r.text, re: r.re, im: r.im, latex: resultLatex(r.text), expr };
 }
 export function stripAst(n) { return JSON.parse(JSON.stringify(n)); }
+
+// ---------------- v0.5: computer algebra commands (parsed here, computed in C/WASM) ----------------
+export const AST_COMPAT = ["psc-ast/1", "psc-ast/2"];
+const CAS_CMDS = new Set(["diff", "integrate", "int", "nintegrate", "limit", "lim", "taylor", "series", "solve", "sum", "prod"]);
+const CAS_TYPES = new Set(["deriv", "integral", "limit", "series", "solve", "sum", "prod"]);
+function splitTop(s, sep) {
+  const out = []; let depth = 0, cur = "";
+  for (let k = 0; k < s.length; k++) {
+    const ch = s[k];
+    if ("([{".includes(ch)) depth++;
+    else if (")]}".includes(ch)) depth--;
+    if (depth === 0 && ch === sep && !(sep === "=" && (s[k + 1] === "=" || s[k - 1] === "<" || s[k - 1] === ">" || s[k - 1] === "!"))) { out.push(cur); cur = ""; continue; }
+    cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+function wholeCall(src, open) { // index of the ')' matching src[open] must be the last char
+  let depth = 0;
+  for (let k = open; k < src.length; k++) { if (src[k] === "(") depth++; else if (src[k] === ")") { depth--; if (depth === 0) return src.slice(k + 1).trim() === "" || /^\\right\s*$/.test(src.slice(k + 1)) ? k : -1; } }
+  return -1;
+}
+const isIdent = (s) => /^\s*\\?[A-Za-z]\w*\s*$/.test(s);
+function boundNode(t, parseOne) {
+  const s = t.trim();
+  if (/^\+?(inf|oo|infinity|\\infty)$/.test(s)) return { type: "const", name: "inf" };
+  if (/^-(inf|oo|infinity|\\infty)$/.test(s)) return { type: "neg", arg: { type: "const", name: "inf" } };
+  return parseOne(s);
+}
+function casNode(cmd, args, parseOne) {
+  const V = (t) => t.trim().replace(/^\\/, "");
+  const freeOf = (n) => analyzeAst(n).freeVars;
+  if (cmd === "solve") {
+    if (args.length < 1 || args.length > 2) throw new MathError("Use solve(equation, x)");
+    const sides = splitTop(args[0], "=");
+    const left = parseOne(sides[0]), right = sides.length > 1 ? parseOne(sides.slice(1).join("=")) : num(0);
+    const eq = { type: "eq", left, right };
+    let v = args[1] ? V(args[1]) : null;
+    if (!v) { const f = [...new Set([...freeOf(left), ...freeOf(right)])]; if (f.length !== 1) throw new MathError("Say which variable to solve for: solve(equation, x)"); v = f[0]; }
+    return { type: "solve", var: v, eq };
+  }
+  if (args.length < 2 || !isIdent(args[1])) return null;
+  const body = parseOne(args[0]), v = V(args[1]);
+  switch (cmd) {
+    case "diff": {
+      let node = body, k = 1;
+      const order = args[2] && /^\s*\d+\s*$/.test(args[2]) ? Number(args[2]) : 1;
+      node = { type: "deriv", order, var: v, body };
+      for (k = order > 1 || (args[2] && /^\s*\d+\s*$/.test(args[2])) ? 3 : 2; k < args.length; k++) node = { type: "deriv", order: 1, var: V(args[k]), body: node, partial: true };
+      if (freeOf(body).length > 1) node.partial = true;
+      return node;
+    }
+    case "integrate": case "int": case "nintegrate": {
+      if (args.length !== 2 && args.length !== 4) throw new MathError("Use integrate(f, x) or integrate(f, x, a, b)");
+      const n = { type: "integral", var: v, body };
+      if (args.length === 4) { n.from = boundNode(args[2], parseOne); n.to = boundNode(args[3], parseOne); }
+      if (cmd === "nintegrate") n.numeric = true;
+      return n;
+    }
+    case "limit": case "lim":
+      if (args.length !== 3) throw new MathError("Use limit(f, x, a)");
+      return { type: "limit", var: v, to: boundNode(args[2], parseOne), body };
+    case "taylor": case "series":
+      return { type: "series", var: v, at: args[2] ? parseOne(args[2]) : num(0), order: args[3] ? Number(args[3]) : 5, body };
+    case "sum": case "prod":
+      if (args.length !== 4) return null;
+      return { type: cmd, var: v, from: boundNode(args[2], parseOne), to: boundNode(args[3], parseOne), body };
+  }
+  return null;
+}
+function tryCasExpr(engine, src) {
+  const m = /^\s*([A-Za-z]\w*)\s*\(/.exec(src);
+  if (!m || !CAS_CMDS.has(m[1])) return null;
+  const open = m[0].length - 1, close = wholeCall(src, open);
+  if (close < 0) return null;
+  const node = casNode(m[1], splitTop(src.slice(open + 1, close), ","), (t) => irParse(engine, t, 0));
+  return node ? doc("expr", src, node) : null;
+}
+function tryCasLatex(src) {
+  const m = /^\s*\\(?:operatorname|mathrm|text)\s*\{\s*([A-Za-z]+)\s*\}\s*(?:\\left)?\s*\(/.exec(src);
+  if (!m || !CAS_CMDS.has(m[1])) return null;
+  const open = m[0].length - 1, close = wholeCall(src, open);
+  if (close < 0) return null;
+  let inner = src.slice(open + 1, close).replace(/\\right\s*$/, "");
+  const node = casNode(m[1], splitTop(inner, ","), (t) => parseLatex0(t).root);
+  return node ? doc("latex", src, node) : null;
+}
+export function parseLatex(text) { return tryCasLatex(String(text)) || parseLatex0(text); }
+export function parseExpr(engine, text) {
+  const src = String(text), cas = tryCasExpr(engine, src);
+  if (cas) return cas;
+  const sides = splitTop(src, "=");
+  if (sides.length === 2 && sides[1].trim() && !/^\s*[A-Za-z]\w*\s*(\(\s*[A-Za-z]\w*\s*\))?\s*$/.test(sides[0]))
+    return doc("expr", src, { type: "eq", left: irParse(engine, sides[0], 0), right: irParse(engine, sides[1], sides[0].length + 1) });
+  return parseExpr0(engine, text);
+}
+export function isCas(root) {
+  let found = false;
+  (function walk(n) { if (!n || typeof n !== "object" || found) return; if (CAS_TYPES.has(n.type) && !(n.type === "deriv" && n.body && n.body.type === "call" && USER_FN.has(n.body.name))) { found = true; return; } for (const k of Object.keys(n)) { const v = n[k]; if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === "object") walk(v); } })(root);
+  return found;
+}
+export function toExpr(n) {
+  switch (n.type) {
+    case "const": if (n.name === "inf") return "inf"; break;
+    case "neg": if (n.arg.type === "const" && n.arg.name === "inf") return "-inf"; break;
+    case "deriv": if (n.body.type === "call" && USER_FN.has(n.body.name)) break; return "diff(" + toExpr(n.body) + "," + n.var + (n.order > 1 ? "," + n.order : "") + ")";
+    case "integral": return (n.numeric ? "nintegrate(" : "integrate(") + toExpr(n.body) + "," + n.var + (n.from || n.to ? "," + (n.from ? toExpr(n.from) : "-inf") + "," + (n.to ? toExpr(n.to) : "inf") : "") + ")";
+    case "limit": return "limit(" + toExpr(n.body) + "," + n.var + "," + toExpr(n.to) + ")";
+    case "series": return "taylor(" + toExpr(n.body) + "," + n.var + "," + toExpr(n.at) + "," + n.order + ")";
+    case "solve": return "solve(" + toExpr(n.eq.left) + "=" + toExpr(n.eq.right) + "," + n.var + ")";
+    case "sum": case "prod": if (n.var && n.from && n.to) return n.type + "(" + toExpr(n.body) + "," + n.var + "," + toExpr(n.from) + "," + toExpr(n.to) + ")"; break;
+  }
+  return toExpr0(n);
+}
+export function toLatex(n) {
+  switch (n.type) {
+    case "series": return "\\operatorname{taylor}\\left(" + toLatex(n.body) + ", " + varL(n.var) + ", " + toLatex(n.at) + ", " + n.order + "\\right)";
+    case "solve": return "\\operatorname{solve}\\left(" + toLatex(n.eq) + ", " + varL(n.var) + "\\right)";
+  }
+  return toLatex0(n);
+}
+function casCompute(engine, root, opts) {
+  const info = analyzeAst(root);
+  if (info.unsupported.length) return { ok: false, status: "unsupported", unsupported: info.unsupported, detail: "Recognised and rendered, but computing " + info.unsupported.join(", ") + " is a future capability. No value is shown." };
+  const vars = opts.vars || {};
+  let expr;
+  try { expr = toExpr(Object.keys(vars).length ? substitute(root, vars) : root); } catch (e) { return { ok: false, status: "unsupported", unsupported: [e.message], detail: e.message }; }
+  const r = engine.cas(expr);
+  if (!r.ok) return { ok: false, status: r.status, ...(r.status === "unsupported" ? { unsupported: [r.detail] } : {}), detail: r.detail, expr, cas: true };
+  const approx = Array.isArray(r.approx) ? r.approx : r.approx;
+  return { ok: true, status: "ok", cas: true, op: r.op, text: r.exact, latex: r.latex, approx, numeric: r.numeric, method: r.method, errorEstimate: r.errorEstimate, note: r.note, roots: r.roots, rootsLatex: r.rootsLatex, expr };
+}
+export function solveTarget(root) { // equation in exactly one unknown that is not a graph form
+  if (!root || root.type !== "eq" || graphTarget(root)) return null;
+  const f = analyzeAst(root).freeVars;
+  return f.length === 1 ? { type: "solve", var: f[0], eq: root } : null;
+}
+export function computeAst(engine, root, opts = {}) {
+  if (root && root.root) root = root.root;
+  if (isCas(root)) return casCompute(engine, root, opts);
+  const s = solveTarget(root);
+  if (s) return casCompute(engine, s, opts);
+  return computeAst0(engine, root, opts);
+}

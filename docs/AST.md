@@ -66,3 +66,15 @@ tests/test_latex.mjs checks the following:
 
 - OCR and local LLMs only have to emit LaTeX, conventional text or a psc-ast/1 document. Nothing downstream changes.
 - Physical problem descriptions map to def/eq/system nodes with params. Those node types are already in the schema.
+
+## psc-ast/2 (v0.5)
+
+psc-ast/2 is a strict superset of psc-ast/1, and version-1 documents are still accepted. The schema is in web/psc-ast-2.schema.json.
+
+- New node series {var, at, order, body}: a Taylor/Maclaurin polynomial.
+- New node solve {var, eq}: solve an equation for one unknown. An eq with exactly one unknown that is not a graph form (y=, r=, f(x)=) is solved automatically.
+- integral may carry numeric: true, which forces numerical integration.
+- The node types deriv, integral, limit, sum (finite), prod (finite), series and solve are now **executable**.
+  - computeAst serialises them to commands: diff, integrate, nintegrate, limit, taylor, solve, sum, prod.
+  - The commands run in the C engine through engine.cas.
+- Standard input accepts the same commands at the top level, e.g. integrate(f, x, 0, inf). In LaTeX, write \operatorname{taylor}(...) or \operatorname{solve}(...), or the textbook notation \frac{d}{dx}, \int, \lim, \sum, \prod.

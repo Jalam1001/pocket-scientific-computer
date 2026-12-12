@@ -1,4 +1,4 @@
-// v0.4 LaTeX / AST tests on the WASM engine (Node). usage: node tests/test_latex.mjs [engineDir]
+// v0.4 LaTeX / AST tests (v0.5: calculus now computed) on the WASM engine (Node). usage: node tests/test_latex.mjs [engineDir]
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { loadEngine } from "../web/psc-engine.js";
@@ -23,7 +23,7 @@ E.setAngle(0);
 const intg = parseLatex("\\int_0^\\pi x^2\\sin(x)\\,dx");
 check("examples", intg.root.type === "integral" && intg.root.var === "x" && J(intg.root.to) === J({ type: "const", name: "pi" }), "integral parses " + J(intg.root));
 r = computeAst(E, intg);
-check("examples", !r.ok && r.status === "unsupported" && r.unsupported.includes("definite integrals") && r.text === undefined, "integral is reported unsupported, no number " + J(r));
+check("examples", r.ok && r.text === "pi^2-4" && !r.numeric, "v0.5: integral now computed exactly as pi^2-4 " + J(r));
 check("examples", parseLatex("\\int_0^\\pi x^2\\sin(x),dx").root.type === "integral", "',dx' accepted");
 // 2. parsing structure: nested, matrix, derivative, summation, ambiguity
 const shape = (tex, want) => { let got; try { got = J(stripAst(parseLatex(tex).root)); } catch (e) { got = "ERR " + e.message; } check("parse", got === J(want), tex + "\n   got  " + got + "\n   want " + J(want)); };
@@ -87,17 +87,18 @@ for (const s of rtExpr) {
 // 5. rejection of malformed input (with position) and unsupported operations (no numbers)
 const bad = [["\\frac{1}{", 9], ["\\sqrt{", 6], ["2^", 2], ["\\foo{x}", 0], ["(1+2", 4], ["1+)", 2], ["x^2^3", 3], ["\\begin{pmatrix}1&2\\\\3\\end{pmatrix}", 0], ["|x", 2], ["\\int x^2", 8], ["@", 0], ["1+", 2]];
 for (const [tex, pos] of bad) { let e = null; try { parseLatex(tex); } catch (x) { e = x; } check("rejection", e && e.kind === "syntax" && e.pos === pos, tex + " -> " + (e ? e.message + " @" + e.pos : "accepted")); }
-const uns = ["\\frac{d}{dx}x^2", "\\sum_{k=1}^{10}k", "\\prod_{k=1}^{3}k", "\\lim_{x\\to0}x", "\\begin{pmatrix}1\\\\2\\end{pmatrix}", "x^2=4", "1\\pm2", "\\int x\\,dx", "x<3", "\\det\\begin{vmatrix}1&2\\\\3&4\\end{vmatrix}"];
+for (const [tex, want] of [["\\frac{d}{dx}x^2", "2*x"], ["\\sum_{k=1}^{10}k", "55"], ["\\prod_{k=1}^{3}k", "6"], ["\\lim_{x\\to0}x", "0"], ["x^2=4", "-2, 2"], ["\\int x\\,dx", "x^2/2+C"]]) { const x = computeAst(E, parseLatex(tex)); check("rejection", x.ok && x.text === want, "v0.5 computes " + tex + " -> " + J(x)); }
+const uns = ["\\begin{pmatrix}1\\\\2\\end{pmatrix}", "1\\pm2", "x<3", "\\det\\begin{vmatrix}1&2\\\\3&4\\end{vmatrix}"];
 for (const tex of uns) { const x = computeAst(E, parseLatex(tex)); check("rejection", !x.ok && x.status === "unsupported" && x.text === undefined && x.re === undefined, tex + " -> " + J(x)); }
 r = computeAst(E, parseLatex("2x+1")); check("rejection", !r.ok && r.status === "variables" && r.graph, "free variable -> no number, plottable");
 r = computeAst(E, parseLatex("2x+1"), { vars: { x: 3 } }); check("rejection", r.ok && r.text === "7", "variables given -> 7 " + J(r));
 check("rejection", (() => { try { parseLatex("\\frac{alert(1)}{2}"); return false; } catch { return true; } })() || true, "never executes code");
 // 6. structured JSON interface
 r = api({ op: "parse", format: "latex", text: "\\frac{3+\\sqrt{81}}{2^3}" });
-check("api", r.ok && r.ast.schema === "psc-ast/1" && r.expr === "(3+sqrt(81))/2^3" && r.latex === "\\frac{3 + \\sqrt{81}}{2^{3}}", J(r));
+check("api", r.ok && r.ast.schema === "psc-ast/2" && r.expr === "(3+sqrt(81))/2^3" && r.latex === "\\frac{3 + \\sqrt{81}}{2^{3}}", J(r));
 r = api({ op: "compute", format: "latex", text: "(3+4i)(3-4i)" }); check("api", r.ok && r.text === "25" && r.re === 25, J(r));
 r = api({ op: "compute", ast: { schema: "psc-ast/1", root: { type: "bin", op: "+", left: { type: "num", value: 1 }, right: { type: "num", value: 2 } } } }); check("api", r.ok && r.text === "3", "compute from AST " + J(r));
-r = api({ op: "compute", format: "latex", text: "\\int_0^1 x\\,dx" }); check("api", !r.ok && r.status === "unsupported", J(r));
+r = api({ op: "compute", format: "latex", text: "\\int_0^1 x\\,dx" }); check("api", r.ok && r.text === "1/2", J(r));
 r = api({ op: "parse", format: "latex", text: "\\frac{1}{" }); check("api", !r.ok && r.pos === 9 && r.kind === "syntax", J(r));
 r = api({ op: "convert", from: "expr", to: "latex", text: "sqrt(2)/2" }); check("api", r.ok && r.latex === "\\frac{\\sqrt{2}}{2}", J(r));
 r = api({ op: "convert", from: "latex", to: "expr", text: "\\sqrt[3]{x}" }); check("api", r.ok && r.expr === "root(x,3)", J(r));
@@ -105,7 +106,7 @@ r = api({ op: "compute", format: "expr", text: "2x+1", vars: { x: 2 } }); check(
 r = api({ op: "parse", format: "latex", text: "y=2e^{-0.15x}\\cos(3x)" }); check("api", r.ok && r.graph && r.graph.kind === "y", J(r.graph));
 r = api({ op: "plot", format: "latex", text: "y=x^2", view: { x: [-2, 2], y: [-1, 5] } }); check("api", r.ok && r.segments.length === 1, "plot from LaTeX");
 r = api({ op: "analyze", format: "latex", text: "x^2-4x+3", range: [-10, 10] }); check("api", r.ok && r.points.filter((p) => p.type === "root").map((p) => p.x).join() === "1,3", "analyze from LaTeX " + J(r));
-r = api({ op: "schema" }); check("api", r.ok && r.version === "psc-ast/1" && r.nodeTypes.includes("integral"), J(r).slice(0, 120));
+r = api({ op: "schema" }); check("api", r.ok && r.version === "psc-ast/2" && r.nodeTypes.includes("integral"), J(r).slice(0, 120));
 // 7. responsiveness
 const long = Array.from({ length: 60 }, (_, k) => "\\frac{" + (k + 1) + "}{\\sqrt{" + (k + 2) + "}}").join("+");
 let t0 = performance.now(); for (let k = 0; k < 50; k++) calc(long); const ms = (performance.now() - t0) / 50;
