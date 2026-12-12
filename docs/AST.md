@@ -78,3 +78,9 @@ psc-ast/2 is a strict superset of psc-ast/1, and version-1 documents are still a
   - computeAst serialises them to commands: diff, integrate, nintegrate, limit, taylor, solve, sum, prod.
   - The commands run in the C engine through engine.cas.
 - Standard input accepts the same commands at the top level, e.g. integrate(f, x, 0, inf). In LaTeX, write \operatorname{taylor}(...) or \operatorname{solve}(...), or the textbook notation \frac{d}{dx}, \int, \lim, \sum, \prod.
+
+## psc-ast/3 (v0.6)
+- New node {type: "cas", text}: an opaque computational-syntax command (special functions, discrete maths, vector calculus, factor/apart/...) executed by the C engine. toExpr returns text; toLatex renders it as \texttt.
+- limit gains an optional dir: 1 (from the right) or -1 (from the left); LaTeX a^{+} / a^{-}.
+- call nodes may use the v0.6 names (gamma, zeta, besselj, ...); \Gamma( and \zeta( are read as gamma/zeta.
+- Schema: web/psc-ast-3.schema.json. Documents tagged psc-ast/1 or psc-ast/2 are still accepted.

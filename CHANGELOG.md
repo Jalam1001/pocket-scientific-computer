@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 (2026-12-11) - Advanced Algebra and Calculus (pre-release; 0.5.0 stays stable)
+- Symbolic algebra in C/WASM: factor, expand, simplify, apart, polynomial gcd/lcm, subs, exact complex algebra, simultaneous equations.
+- Calculus: higher-order and implicit derivatives, grad/div/curl/laplacian, Jacobian, Hessian, double/triple integrals, the Bose-Einstein integral rule, one-sided limits, infinite sums and products, nderiv.
+- Special functions (Gamma, Beta, erf/erfc, Bessel J/Y/I/K, zeta, elliptic K/E/F, 2F1/1F1, orthogonal polynomials) and discrete maths (primes, factorint, modular arithmetic, big-integer combinatorics, truth tables).
+- psc-ast/3 ("cas" node, limit dir; /1 and /2 still accepted); the API gains the "cas" op and a TOOLS list.
+- Tests: tests/test_adv.mjs (82 checks) and tests/oracle_check.py (66/66 agree with SymPy/mpmath, test time only). Docs: docs/CAPABILITIES.md, docs/RELEASE-NOTES-v0.6.0.md.
+
 ## 0.5.0 (2026-12-11) - Computer Algebra and Calculus
 - New C/WASM computer algebra engine (engine/src/cas.c): symbolic and partial derivatives, indefinite and definite integrals, improper integrals (Laplace and Beta-function rules), numerical integration with error estimates (adaptive Gauss-Kronrod), divergence flags, limits (L'Hopital), Taylor/Maclaurin series, polynomial and numeric equation solving, exact answers with numerical approximations.
 - LaTeX and standard input: \frac{d}{dx}, \int, \lim, \sum, \operatorname{taylor}/solve(...), equations; diff/integrate/nintegrate/limit/taylor/solve/sum commands.

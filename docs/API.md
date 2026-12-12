@@ -83,3 +83,10 @@ Example:
 
     pscApi.call({op:"compute", format:"latex", text:"\\int_0^\\infty \\frac{x^2}{(x^2+4)^3}\\,dx"}) // text "pi/128", approx 0.02454369260617026
     pscApi.call({op:"solve", format:"expr", text:"x^3-6x^2+11x-6=0", var:"x"})                     // roots ["1","2","3"]
+
+## v0.6: op "cas" and tool descriptions for AI tool calling
+- {op: "cas", text: "<computational syntax>"} runs one command in psc_cas (C/WASM). Examples: hessian(x^3+x*y^2, [x, y]), solve([2*x+y=5, x-y=1], [x, y]), integrate(integrate(x*y, y, 0, x), x, 0, 1), gamma(1/2), factorint(600851475143), truthtable(implies(p, q), [p, q]).
+- {op: "compute", format: "expr"|"latex", text} accepts the same commands. Results: {ok, text (exact, computational syntax), latex, approx, numeric, method, errorEstimate?, note?}. Failures: {ok: false, status: "error"|"unsupported"|"divergent", detail}; no value is ever fabricated.
+- {op: "schema"} returns the TOOLS array (name, description, input) for deterministic tool calling by an outside assistant. The app itself uses no AI.
+- Vectors and matrices use [a, b] and [[a, b], [c, d]]; one-sided limits pass a 4th argument of 1 (right) or -1 (left).
+- See docs/CAPABILITIES.md for every function name.

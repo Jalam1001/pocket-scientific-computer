@@ -95,7 +95,7 @@ r = computeAst(E, parseLatex("2x+1"), { vars: { x: 3 } }); check("rejection", r.
 check("rejection", (() => { try { parseLatex("\\frac{alert(1)}{2}"); return false; } catch { return true; } })() || true, "never executes code");
 // 6. structured JSON interface
 r = api({ op: "parse", format: "latex", text: "\\frac{3+\\sqrt{81}}{2^3}" });
-check("api", r.ok && r.ast.schema === "psc-ast/2" && r.expr === "(3+sqrt(81))/2^3" && r.latex === "\\frac{3 + \\sqrt{81}}{2^{3}}", J(r));
+check("api", r.ok && r.ast.schema === "psc-ast/3" && r.expr === "(3+sqrt(81))/2^3" && r.latex === "\\frac{3 + \\sqrt{81}}{2^{3}}", J(r));
 r = api({ op: "compute", format: "latex", text: "(3+4i)(3-4i)" }); check("api", r.ok && r.text === "25" && r.re === 25, J(r));
 r = api({ op: "compute", ast: { schema: "psc-ast/1", root: { type: "bin", op: "+", left: { type: "num", value: 1 }, right: { type: "num", value: 2 } } } }); check("api", r.ok && r.text === "3", "compute from AST " + J(r));
 r = api({ op: "compute", format: "latex", text: "\\int_0^1 x\\,dx" }); check("api", r.ok && r.text === "1/2", J(r));
@@ -106,7 +106,7 @@ r = api({ op: "compute", format: "expr", text: "2x+1", vars: { x: 2 } }); check(
 r = api({ op: "parse", format: "latex", text: "y=2e^{-0.15x}\\cos(3x)" }); check("api", r.ok && r.graph && r.graph.kind === "y", J(r.graph));
 r = api({ op: "plot", format: "latex", text: "y=x^2", view: { x: [-2, 2], y: [-1, 5] } }); check("api", r.ok && r.segments.length === 1, "plot from LaTeX");
 r = api({ op: "analyze", format: "latex", text: "x^2-4x+3", range: [-10, 10] }); check("api", r.ok && r.points.filter((p) => p.type === "root").map((p) => p.x).join() === "1,3", "analyze from LaTeX " + J(r));
-r = api({ op: "schema" }); check("api", r.ok && r.version === "psc-ast/2" && r.nodeTypes.includes("integral"), J(r).slice(0, 120));
+r = api({ op: "schema" }); check("api", r.ok && r.version === "psc-ast/3" && r.nodeTypes.includes("integral"), J(r).slice(0, 120));
 // 7. responsiveness
 const long = Array.from({ length: 60 }, (_, k) => "\\frac{" + (k + 1) + "}{\\sqrt{" + (k + 2) + "}}").join("+");
 let t0 = performance.now(); for (let k = 0; k < 50; k++) calc(long); const ms = (performance.now() - t0) / 50;

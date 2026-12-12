@@ -112,7 +112,7 @@ with sync_playwright() as p:
     load(page, 23); page.click("#tCalc"); page.wait_for_timeout(120)
     check("UI partial derivative", last(page) == "x^2+x*cos(x*y)", last(page))
     load(page, 24); page.click("#tCalc"); page.wait_for_timeout(120)
-    check("UI indefinite integral", last(page) == "x*e^x-e^x+C", last(page))
+    check("UI indefinite integral", last(page) == "e^x*(x-1)+C", last(page))
     load(page, 25); page.click("#tCalc"); page.wait_for_timeout(150)
     check("UI numerical integral shows error estimate", (last(page) or "").startswith("0.7468241328") and "error estimate" in page.inner_text("#tNote"), page.inner_text("#tNote"))
     shot(page, "28-cas-numeric-error-estimate"); page.click("#tModeTex")
@@ -122,6 +122,19 @@ with sync_playwright() as p:
     load(page, 27); page.click("#tCalc"); page.wait_for_timeout(150)
     check("UI unsupported case flagged, no value", "future capability" in page.inner_text("#tNote") and last(page) is None, page.inner_text("#tNote"))
     shot(page, "30-cas-unsupported")
+    # v0.6 advanced examples (indices 28+)
+    V6 = [(28, "e^(3*x)*(x^2/3-2*x/9+2/27)+C", "40-v06-integral-x2e3x"), (29, "e^(-2*x)*(-119*sin(3*x)+120*cos(3*x))", "41-v06-4th-derivative"),
+          (30, "pi^4/15", "42-v06-bose-integral"), (31, "1+x-x^3/3-x^4/6-x^5/30+x^7/630+x^8/2520", "43-v06-taylor"), (32, "[2*x*y, z^3+x^2, 3*y*z^2]", "44-v06-gradient"),
+          (33, "[[2*x*y, x^2], [5, cos(y)]]", "45-v06-jacobian"), (34, "[[6*x, 2*y], [2*y, 12*y^2+2*x]]", "46-v06-hessian"), (35, "sqrt(pi)", "47-v06-gamma-half"),
+          (36, "1/8", "48-v06-double-integral"), (37, "1/6", "49-v06-triple-integral"), (38, "(x-3)*(x-2)*(x-1)", "50-v06-factor"), (39, "-1/(x+1)+4/(x-1)", "51-v06-apart"),
+          (40, "x = 2, y = 1", "52-v06-system"), (41, "-1/5+2*i/5", "53-v06-complex"), (42, "besselj(0,5/2)", "54-v06-bessel"), (43, "71*839*1471*6857", "55-v06-factorint"),
+          (44, "00->1; 01->1; 10->0; 11->1", "56-v06-truthtable"), (45, "pi^2/6", "57-v06-basel"), (46, "inf", "58-v06-one-sided-limit"), (47, "5*x^3/2-3*x/2", "59-v06-legendre")]
+    for i, want, sh in V6:
+        load(page, i); page.click("#tCalc"); page.wait_for_timeout(200)
+        got = last(page)
+        check("UI v0.6 example %d = %s" % (i, want), (got == want if want else (got or "").startswith("-0.0483837764")) and page.is_visible("#tRes"), got)
+        shot(page, sh)
+    page.click("#tModeTex"); page.wait_for_timeout(100)
     # expression mode
     page.click("#tModeExpr"); typ(page, "math.sqrt(16)+2**3"); page.click("#tCalc"); page.wait_for_timeout(80)
     check("EXPR mode, Python-style input = 12", last(page) == "12")

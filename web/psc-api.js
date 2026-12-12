@@ -3,7 +3,14 @@
 // a plain JSON object, every answer is a plain JSON object. It only marshals
 // data; all mathematics runs in the C/WASM engine. See docs/API.md.
 import { AST_VERSION, AST_COMPAT, MathError, parseLatex, parseExpr, toLatex, toExpr, computeAst, graphTarget, analyzeAst } from "./psc-math.js";
-export const NODE_TYPES = ["num", "const", "var", "ans", "neg", "bin", "call", "eq", "def", "rel", "system", "piecewise", "vector", "matrix", "sum", "prod", "integral", "deriv", "limit", "series", "solve"];
+export const NODE_TYPES = ["num", "const", "var", "ans", "neg", "bin", "call", "eq", "def", "rel", "system", "piecewise", "vector", "matrix", "sum", "prod", "integral", "deriv", "limit", "series", "solve", "cas"];
+// v0.6: tool descriptions for future AI tool calling (every call is deterministic and computed in C/WASM)
+export const TOOLS = [
+  { name: "compute", description: "Evaluate or run a math problem given as LaTeX or computational syntax", input: { format: "latex|expr", text: "string", vars: "object?" } },
+  { name: "cas", description: "Run one computational-syntax command in the C/WASM algebra engine, e.g. integrate(x^2, x, 0, 2), solve([x+y=3, x-y=1], [x, y]), hessian(f, [x, y]), gamma(1/2), factorint(n)", input: { text: "string" } },
+  { name: "diff|integrate|nintegrate|limit|series|solve", description: "Structured calculus operations", input: { format: "latex|expr", text: "string", var: "string", from: "number|string?", to: "number|string?", order: "number?", at: "number?" } },
+  { name: "parse|convert|render|schema|plot|analyze|sample|autoscale|evaluate|info", description: "Parsing, conversion, graphing and calculator operations (see docs/API.md)" },
+];
 export function createApi(engine) {
   const G = engine.graph;
   const SLOT_A = 14, SLOT_B = 15; // scratch slots reserved for API calls (the UI uses 0-13)
@@ -83,7 +90,7 @@ export function createApi(engine) {
       if (to === "latex") out.latex = toLatex(d.root); else if (to === "expr") out.expr = toExpr(d.root); else out.ast = d;
       return out;
     },
-    schema: () => ({ ok: true, version: AST_VERSION, nodeTypes: NODE_TYPES, url: "psc-ast-2.schema.json" }),
+    schema: () => ({ ok: true, version: AST_VERSION, nodeTypes: NODE_TYPES, url: "psc-ast-3.schema.json", tools: TOOLS }),
     cas: (req) => engine.cas(String(req.text)),
     diff: (req) => casOp(req, (b, v) => ({ type: "deriv", order: req.order || 1, var: v, body: b, ...(req.partial ? { partial: true } : {}) })),
     integrate: (req) => casOp(req, (b, v) => ({ type: "integral", var: v, body: b, ...(req.from !== undefined ? { from: bnd(req.from), to: bnd(req.to) } : {}) })),

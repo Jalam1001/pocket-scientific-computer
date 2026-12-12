@@ -136,3 +136,7 @@ Open the **LaTeX** screen, then type LaTeX, or switch to **EXPR** for standard s
 - Numerical answers show an error estimate where one applies.
 - Divergent and unsupported problems are flagged, and no value is shown.
 - See docs/RELEASE-NOTES-v0.5.0.md, docs/API.md and docs/AST.md.
+
+## Advanced algebra and calculus (v0.6)
+factor, expand, simplify, apart, gcd/lcm, subs, solve([..],[..]), exact complex algebra; diff(f,x,n), idiff, grad/div/curl/laplacian, jacobian, hessian, double/triple integrals, one-sided limits (limit(f,x,a,1) or \lim_{x\to a^{+}}), infinite sums and products; gamma, beta, erf, erfc, besselj/y/i/k, zeta, ellipk/e/f, hyp2f1/hyp1f1, legendre/hermite/laguerre/chebyshevt/u; isprime, factorint, powmod, invmod, binomial, factorial, fib, seq, truthtable. Everything is computed in C/WASM and works offline.
+The supported/unsupported matrix, the library and licence decision (own MIT C code; SymEngine, Boost.Math, GMP and MPFR were evaluated and not used) and the limitations are in [docs/CAPABILITIES.md](docs/CAPABILITIES.md). Release notes: [docs/RELEASE-NOTES-v0.6.0.md](docs/RELEASE-NOTES-v0.6.0.md).

@@ -5,7 +5,7 @@
 // engine, and math input is never executed as JavaScript. Schema: psc-ast/1
 // (web/psc-ast-1.schema.json, docs/AST.md).
 
-export const AST_VERSION = "psc-ast/2";
+export const AST_VERSION = "psc-ast/3";
 export class MathError extends Error {
   constructor(message, pos = 0, kind = "syntax") { super(message); this.pos = pos; this.kind = kind; }
 }
@@ -450,7 +450,7 @@ export function analyzeAst(root) {
       case "bin": if (n.op === "pm") add("\u00b1 (two values)"); break;
       case "call":
         if (n.name === "det") add("determinants");
-        else if (!C_FUNCS.has(n.name) && !["sec", "csc", "cot"].includes(n.name)) add("function " + n.name + "(...)");
+        else if (!C_FUNCS.has(n.name) && !ADV_FUNCS.has(n.name) && !["sec", "csc", "cot"].includes(n.name)) add("function " + n.name + "(...)");
         break;
     }
     for (const k of ["left", "right", "arg", "body", "from", "to", "index"]) if (n[k]) walk(n[k]);
@@ -602,8 +602,18 @@ function computeAst0(engine, root, opts = {}) {
 }
 export function stripAst(n) { return JSON.parse(JSON.stringify(n)); }
 
+
+// ---------------- v0.6: advanced algebra / special functions / discrete maths (computed in C/WASM) ----------------
+export const ADV_FUNCS = new Set(["gamma", "beta", "erf", "erfc", "zeta", "besselj", "bessely", "besseli", "besselk", "ellipk", "ellipe", "ellipf", "hyp2f1", "hyp1f1",
+  "legendre", "hermite", "laguerre", "chebyshevt", "chebyshevu", "grad", "div", "curl", "laplacian", "jacobian", "hessian", "factor", "apart", "simplify", "together", "cancel",
+  "subs", "idiff", "nderiv", "isprime", "nextprime", "prime", "factorint", "gcd", "lcm", "powmod", "invmod", "binomial", "factorial", "fib", "fibonacci", "lucas", "catalan",
+  "seq", "truthtable", "and", "or", "not", "xor", "implies", "expand"]);
+const ADV_RE = new RegExp("(^|[^A-Za-z_\\d.])(" + [...ADV_FUNCS].join("|") + ")\\s*\\(");
+const texEsc = (s) => s.replace(/[\\{}_^#&%$~]/g, (c) => ({ "\\": "\\backslash ", "{": "\\{", "}": "\\}", "_": "\\_", "^": "\\hat{}", "#": "\\#", "&": "\\&", "%": "\\%", "$": "\\$", "~": "\\sim " })[c]);
+function advText(src) { return ADV_RE.test(src) || /\[/.test(src); }
+
 // ---------------- v0.5: computer algebra commands (parsed here, computed in C/WASM) ----------------
-export const AST_COMPAT = ["psc-ast/1", "psc-ast/2"];
+export const AST_COMPAT = ["psc-ast/1", "psc-ast/2", "psc-ast/3"];
 const CAS_CMDS = new Set(["diff", "integrate", "int", "nintegrate", "limit", "lim", "taylor", "series", "solve", "sum", "prod"]);
 const CAS_TYPES = new Set(["deriv", "integral", "limit", "series", "solve", "sum", "prod"]);
 function splitTop(s, sep) {
@@ -688,9 +698,21 @@ function tryCasLatex(src) {
   const node = casNode(m[1], splitTop(inner, ","), (t) => parseLatex0(t).root);
   return node ? doc("latex", src, node) : null;
 }
-export function parseLatex(text) { return tryCasLatex(String(text)) || parseLatex0(text); }
+export function parseLatex(text) {
+  let src = String(text).replace(/\\Gamma\s*(?=\(|\\left)/g, "\\operatorname{gamma}").replace(/\\zeta\s*(?=\(|\\left)/g, "\\operatorname{zeta}");
+  let dir = 0;
+  const m = /\\lim_\{\s*([A-Za-z]\w*|\\[A-Za-z]+)\s*\\to\s*([^{}]*?)\s*\^\s*\{?\s*([+-])\s*\}?\s*\}/.exec(src);
+  if (m) { dir = m[3] === "+" ? 1 : -1; src = src.slice(0, m.index) + "\\lim_{" + m[1] + "\\to " + m[2] + "}" + src.slice(m.index + m[0].length); }
+  const d = tryCasLatex(src) || parseLatex0(src);
+  if (dir && d.root.type === "limit") d.root.dir = dir;
+  d.source.text = String(text);
+  return d;
+}
 export function parseExpr(engine, text) {
-  const src = String(text), cas = tryCasExpr(engine, src);
+  const src = String(text);
+  if (advText(src) || /^\s*(sum|prod|product)\s*\(/.test(src)) return doc("expr", src, { type: "cas", text: src.trim() });
+  let cas;
+  try { cas = tryCasExpr(engine, src); } catch (e) { if (/^\s*(limit|sum|prod|product|integrate|diff|taylor|series|solve|nintegrate)\s*\(/.test(src)) return doc("expr", src, { type: "cas", text: src.trim() }); throw e; }
   if (cas) return cas;
   const sides = splitTop(src, "=");
   if (sides.length === 2 && sides[1].trim() && !/^\s*[A-Za-z]\w*\s*(\(\s*[A-Za-z]\w*\s*\))?\s*$/.test(sides[0]))
@@ -699,16 +721,20 @@ export function parseExpr(engine, text) {
 }
 export function isCas(root) {
   let found = false;
-  (function walk(n) { if (!n || typeof n !== "object" || found) return; if (CAS_TYPES.has(n.type) && !(n.type === "deriv" && n.body && n.body.type === "call" && USER_FN.has(n.body.name))) { found = true; return; } for (const k of Object.keys(n)) { const v = n[k]; if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === "object") walk(v); } })(root);
+  (function walk(n) { if (!n || typeof n !== "object" || found) return; if (n.type === "cas" || (n.type === "call" && ADV_FUNCS.has(n.name))) { found = true; return; } if (CAS_TYPES.has(n.type) && !(n.type === "deriv" && n.body && n.body.type === "call" && USER_FN.has(n.body.name))) { found = true; return; } for (const k of Object.keys(n)) { const v = n[k]; if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === "object") walk(v); } })(root);
   return found;
 }
 export function toExpr(n) {
   switch (n.type) {
     case "const": if (n.name === "inf") return "inf"; break;
+    case "cas": return n.text;
+    case "call": if (ADV_FUNCS.has(n.name)) return n.name + "(" + n.args.map(toExpr).join(",") + ")"; break;
+    case "vector": return "[" + n.items.map(toExpr).join(",") + "]";
+    case "matrix": return "[" + n.rows.map((r) => "[" + r.map(toExpr).join(",") + "]").join(",") + "]";
     case "neg": if (n.arg.type === "const" && n.arg.name === "inf") return "-inf"; break;
     case "deriv": if (n.body.type === "call" && USER_FN.has(n.body.name)) break; return "diff(" + toExpr(n.body) + "," + n.var + (n.order > 1 ? "," + n.order : "") + ")";
     case "integral": return (n.numeric ? "nintegrate(" : "integrate(") + toExpr(n.body) + "," + n.var + (n.from || n.to ? "," + (n.from ? toExpr(n.from) : "-inf") + "," + (n.to ? toExpr(n.to) : "inf") : "") + ")";
-    case "limit": return "limit(" + toExpr(n.body) + "," + n.var + "," + toExpr(n.to) + ")";
+    case "limit": return "limit(" + toExpr(n.body) + "," + n.var + "," + toExpr(n.to) + (n.dir ? "," + n.dir : "") + ")";
     case "series": return "taylor(" + toExpr(n.body) + "," + n.var + "," + toExpr(n.at) + "," + n.order + ")";
     case "solve": return "solve(" + toExpr(n.eq.left) + "=" + toExpr(n.eq.right) + "," + n.var + ")";
     case "sum": case "prod": if (n.var && n.from && n.to) return n.type + "(" + toExpr(n.body) + "," + n.var + "," + toExpr(n.from) + "," + toExpr(n.to) + ")"; break;
@@ -717,14 +743,15 @@ export function toExpr(n) {
 }
 export function toLatex(n) {
   switch (n.type) {
+    case "cas": return "\\texttt{" + texEsc(n.text) + "}";
+    case "limit": if (n.dir) return "\\lim_{" + varL(n.var) + " \\to " + toLatex(n.to) + "^{" + (n.dir > 0 ? "+" : "-") + "}} " + toLatex(n.body); break;
+    case "call": if (ADV_FUNCS.has(n.name)) return (n.name === "gamma" ? "\\Gamma" : n.name === "zeta" ? "\\zeta" : "\\operatorname{" + n.name + "}") + "\\left(" + n.args.map(toLatex).join(", ") + "\\right)"; break;
     case "series": return "\\operatorname{taylor}\\left(" + toLatex(n.body) + ", " + varL(n.var) + ", " + toLatex(n.at) + ", " + n.order + "\\right)";
     case "solve": return "\\operatorname{solve}\\left(" + toLatex(n.eq) + ", " + varL(n.var) + "\\right)";
   }
   return toLatex0(n);
 }
 function casCompute(engine, root, opts) {
-  const info = analyzeAst(root);
-  if (info.unsupported.length) return { ok: false, status: "unsupported", unsupported: info.unsupported, detail: "Recognised and rendered, but computing " + info.unsupported.join(", ") + " is a future capability. No value is shown." };
   const vars = opts.vars || {};
   let expr;
   try { expr = toExpr(Object.keys(vars).length ? substitute(root, vars) : root); } catch (e) { return { ok: false, status: "unsupported", unsupported: [e.message], detail: e.message }; }
