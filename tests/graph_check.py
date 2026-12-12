@@ -25,7 +25,7 @@ with sync_playwright() as p:
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(url, wait_until="load")
-    page.wait_for_function("window.psc && window.psc.version")
+    page.wait_for_function("window.psc && window.psc.version && window.pscGraph")
     check("calculator still works (2+3*4 = 14)", page.evaluate("window.psc.evaluate('2+3*4').text") == "14")
     page.click("#graphToggle"); page.wait_for_timeout(400)
     check("GRAPH mode visible", page.is_visible("#gCanvas") and not page.is_visible(".keys"))
@@ -145,7 +145,7 @@ with sync_playwright() as p:
     if offline:
         page.wait_for_function("navigator.serviceWorker && navigator.serviceWorker.controller", timeout=20000)
         ctx.set_offline(True)
-        page.reload(wait_until="load"); page.wait_for_function("window.psc && window.psc.version")
+        page.reload(wait_until="load"); page.wait_for_function("window.psc && window.psc.version && window.pscGraph")
         page.click("#graphToggle"); page.wait_for_timeout(400); ex(page, 6)
         n = page.evaluate("pscGraph.state.funcs[0].ok && pscGraph.draw() >= 0")
         check("offline: app and graphing work with the network off", n and page.evaluate("psc.evaluate('2^10').text") == "1024")
