@@ -323,6 +323,46 @@ document.querySelectorAll("[data-panel]").forEach((b) => b.onclick = () => {
   else openSheet("FUNCTIONS", funcPanel);
 });
 
+
+// ---------- paste (v0.2.2) ----------
+// Pasted text goes into the expression at the caret (replacing any selection);
+// after "=" it replaces the previous expression. Nothing is evaluated until
+// the user presses "=" or Enter. All tolerant parsing happens in the C engine.
+function insertPasted(text) {
+  if (!engine) return;
+  text = String(text || "").replace(/[\r\n\t]+/g, " ").trim();
+  if (!text) { toast("Clipboard is empty"); return; }
+  if (justEvaluated) { justEvaluated = false; setExpr(""); }
+  let v = expr(), s = exprEl.selectionStart ?? v.length, e = exprEl.selectionEnd ?? s;
+  v = v.slice(0, s) + text + v.slice(e);
+  setExpr(v, s + text.length);
+  setStatus("Pasted - press = to evaluate");
+  exprEl.scrollLeft = exprEl.scrollWidth;
+}
+async function readClipboard() {
+  const cap = window.Capacitor;
+  if (cap && cap.isNativePlatform && cap.isNativePlatform() && cap.Plugins && cap.Plugins.Clipboard) {
+    try { const r = await cap.Plugins.Clipboard.read(); return r && typeof r.value === "string" ? r.value : ""; }
+    catch (e) { /* fall through to the web API */ }
+  }
+  if (navigator.clipboard && navigator.clipboard.readText) {
+    try { return await navigator.clipboard.readText(); } catch (e) { return null; }
+  }
+  return null;
+}
+$("pasteBtn").onclick = async () => {
+  const t = await readClipboard();
+  if (t === null) { toast("Clipboard access not allowed - long-press the expression and choose Paste"); exprEl.focus({ preventScroll: true }); return; }
+  insertPasted(t);
+};
+// native long-press paste, Ctrl+V and "paste" from the keyboard
+exprEl.addEventListener("paste", (ev) => {
+  const t = ev.clipboardData ? ev.clipboardData.getData("text/plain") || ev.clipboardData.getData("text") : "";
+  if (!t) return; // let the browser handle it if no data is exposed
+  ev.preventDefault();
+  insertPasted(t);
+});
+
 // ---------- PWA ----------
 const isNativeApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 if ("serviceWorker" in navigator && !isNativeApp && location.protocol === "https:") {

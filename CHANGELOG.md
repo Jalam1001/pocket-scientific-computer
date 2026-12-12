@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.2 - 2026-12-11 - Paste an expression
+- New **PASTE** key in the top row reads the clipboard (web Clipboard API; bundled Capacitor Clipboard plugin in the APK). Long-press paste and Ctrl+V are handled through the paste event.
+- Pasted text is inserted at the caret (replacing a selection), or replaces the expression after `=`. It is evaluated only when you press `=` or Enter.
+- Engine: implied multiplication (`2pi`, `3(4+1)`, `2sin(30)`), same precedence as `*` and `/`, left to right; `**`, `·`, `÷`, unicode dashes; `√3` without parentheses; `math.`/`np.` prefixes; whitespace, newlines, trailing `=`, full-width characters; thousands separators outside function calls. Errors name the unexpected character and position.
+- `ehaviour change: `2**3`, `2(3)`, `(1+2)(3)`, `3 4` and `1e` are now valid (previously syntax errors).
+- Tests: shared case suite extended with tolerant-input cases, plus a browser paste test.
+- Android: versionCode 4 / versionName 0.2.2, same release key. PWA cache version bumped.
+
 ## v0.2.1 - 2026-12-11 - Display fit fix
 - Fixed long results being clipped at the right edge of the LCD on phones. The result font now shrinks to fit (down to 55% of its normal size). If the result still doesn't fit, it is shown with fewer digits in scientific notation, using the engine's own formatter.
 - Copy and history keep the full-precision result.

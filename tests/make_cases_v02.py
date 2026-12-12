@@ -87,9 +87,9 @@ v("2+3*sin(30)^2", 2.75); v("sqrt(3^2+4^2)", 5); v("2*(3+4)^2/7", 14); v("cos(ac
 v("-sqrt(4)", -2); v("ln(e^3)/3", 1); v("((2+3)*(4-1))^2", 225); v("nCr(5,2)!", 3628800); v("-(2^2)!", -24)
 v("abs(sin(-30))*4", 2); v("log(sqrt(10^4))", 2); v("2^-2^2", 2 ** -4); v("1+2∠90", 1 + 2j)
 # --- invalid input ---
-err("sin()", 8); err("sin(1,2)", 8); err("sin 30", 2); err("foo(1)", 2); err("pi(2)", 2); err("nCr(5)", 8)
-err("log(1,2,3)", 8); err("1∠", 2); err("2^", 2); err("3!4", 2); err("2pi", 2); err("sin(", 2); err("sqrt", 2)
-err("1,2", 2); err("E5", 2); err("Ans(1)", 2)
+err("sin()", 8); err("sin(1,2)", 8); err("sin 30", 2); err("foo(1)", 2); v("pi(2)", 2 * math.pi); err("nCr(5)", 8)
+err("log(1,2,3)", 8); err("1∠", 2); err("2^", 2); v("3!4", 24); v("2pi", 2 * math.pi); err("sin(", 2); err("sqrt", 2)
+err("1,2", 2); err("E5", 2); v("Ans(1)", 0)
 # --- unit conversions (value expression in e, conv=[from,to]) ---
 def cv(val, f, t, exp_, tol=None):
     # conversions are reported to 12 significant digits
@@ -113,6 +113,31 @@ cv(1, "kHz", "Hz", 1000); cv(60, "rpm", "Hz", 1)
 cv(180, "deg", "rad", math.pi); cv(1, "rev", "deg", 360); cv(100, "grad", "deg", 90); cv(1, "deg", "arcsec", 3600)
 cv("2*pi", "rad", "rev", 1)
 cverr(1, "m", "kg", 9); cverr(1, "m", "foo", 9); cverr("1+i", "m", "ft", 9); cverr("1/0", "m", "ft", 4)
+
+
+# --- v0.2.2: tolerant input and implied multiplication ---
+v("2pi", 2 * math.pi); v("2π", 2 * math.pi); v("2 pi", 2 * math.pi); v("3(4+1)", 15); v("(1+2)(3+4)", 21)
+v("2sin(30)", 1); v("2√3", 2 * math.sqrt(3)); v("2sqrt(3)", 2 * math.sqrt(3)); v("√3", math.sqrt(3)); v("√ 16", 4)
+v("sqrt 9", 3); v("∛8", 2); v("cbrt 27", 3); v("√3^2", 3); v("(1+2)π", 3 * math.pi); v("π(2)", 2 * math.pi)
+v("2(3)(4)", 24); v("3!4", 24); v("(2)3", 6); v("2i", 2j); v("3i(1+i)", 3j * (1 + 1j)); v("2Ans", 0)
+x("1/2pi", "1.5707963267949"); x("1/2(3+1)", "2"); x("6/2(1+2)", "9"); v("2pi^2", 2 * math.pi ** 2)
+v("-2pi", -2 * math.pi); v("2^-1pi", 0.5 * math.pi)
+# operators
+v("2**10", 1024); v("2**3**2", 512); v("2**-1", 0.5); v("3·4", 12); v("3∗4", 12); v("3⋅4", 12); v("12∕4", 3)
+v("5−3", 2); v("5–3", 2); v("5—3", 2); v("5‐3", 2); v("-3*-2", 6)
+# prefixes, names
+v("math.sin(30)", 0.5); v("math.sqrt(16)", 4); v("cmath.sqrt(16)", 4); v("np.pi", math.pi); v("numpy.e", math.e)
+v("Math.cos(60)", 0.5); v("math.pi*2", 2 * math.pi); v("math.log(1000)", 3); v("math.log10(100)", 2); err("math.", 2)
+# whitespace, newlines, trailing =, full-width
+v("1 +\n2", 3); v("  ( 2 + 3 )\t* 4 \n", 20); x("2+3=", "5"); x("2+3 = ", "5"); err("2=3", 2)
+v("１２＋３×２", 18); v("（１＋２）＾３", 27); v("１．５×２", 3); v("２（３＋１）", 8)
+v("1\u00a0+\u00a02", 3)
+# thousands separators
+v("1,234.5+0.5", 1235); v("1,234,567", 1234567); v("12,345", 12345); v("1,234.5*2", 2469)
+x("max(1,234)", "234"); x("mean(1,234)", "117.5"); v("2(1,000)", 2000); err("1,23", 2); err("1,2345", 2)
+v("1 234", 234)  # space between digits is implied multiplication: 1*234
+# errors point at the offending character
+err("2 + $", 2); err("abc", 2); err("#", 2); err("@3", 2); err("√", 2); err("2 +", 2)
 
 json.dump(cases, open("tests/cases_v02.json", "w"), indent=0, ensure_ascii=False)
 print(len(cases), "cases")

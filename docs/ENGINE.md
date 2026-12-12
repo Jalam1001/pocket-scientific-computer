@@ -23,7 +23,19 @@ power      := postfix [ (^|∠) unary ]        right-associative: 2^3^2 = 512
 postfix    := primary { ! | ² | ³ | ⁻¹ }
 primary    := number[i] | name | name(args) | ( expression )
 ```
-No implicit multiplication (`2pi` is an error; the UI inserts × automatically).
+### Implied multiplication and tolerant input (v0.2.2)
+A value directly followed by a number, name, radical or `(` multiplies: `2pi`, `2π`, `3(4+1)`, `(1+2)(3+4)`, `2sin(30)`, `2√3`.
+Implied multiplication has the same precedence as `*` and `/`, evaluated left to right:
+`1/2pi` = `(1/2)*pi`, `6/2(1+2)` = `9`. It binds looser than `^`: `2pi^2` = `2*(pi^2)`.
+A function name directly followed by `(` is a call; a function name without `(` (`sin 30`) is still an error.
+
+Also accepted, for typed and pasted input alike:
+- `**` = power; `·` `∗` `⋅` = multiply; `∕` = divide; unicode minus `−` and dashes `–` `—` `‐`.
+- `sqrt`/`√`, `cbrt`/`∛` without parentheses take the next postfix operand: `√3`, `√ 3`, `sqrt 9` (`√3^2` = `(√3)^2`).
+- Module prefixes `math.`, `cmath.`, `np.`, `numpy.` (case-insensitive).
+- Whitespace including newlines, N`SP and thin spaces; a single trailing `=`; full-width ASCII (`１２＋３`).
+- Thousands separators (`,`, N`SP or thin space) only outside function-call parentheses, and only when the first group has 1-3 digits and every later group has exactly 3: `1,234.5`. Inside a call the comma is an argument separator: `max(1,234)` = 234.
+- An unrecognised character reports `Unexpected character '…'`, and the error position (byte offset) is returned.
 Numbers accept `1.5E3` / `2e-3`. Unicode × ÷ − π √ ∛ ∠ ² ³ ⁻¹ are accepted.
 
 ## Functions

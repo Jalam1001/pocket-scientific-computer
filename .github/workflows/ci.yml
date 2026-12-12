@@ -58,6 +58,7 @@ jobs:
           pip install --quiet playwright
           python -m playwright install --with-deps chromium-headless-shell > /dev/null
           python tests/e2e_browser.py dir:dist
+          (cd dist && python3 -m http.server 8812 > /dev/null 2>&1 &) && sleep 2 && python tests/paste_check.py http://127.0.0.1:8812/
       - name: Package WASM module
         run: |
           mkdir -p release
