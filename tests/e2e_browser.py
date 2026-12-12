@@ -5,6 +5,7 @@ results come from the WebAssembly engine, checks history, errors, and
 usage: python3 tests/e2e_browser.py <url> [--offline] [--shots DIR]
 needs: pip install playwright && playwright install chromium
 """
+import json
 import sys, os
 from playwright.sync_api import sync_playwright
 
@@ -53,7 +54,7 @@ with sync_playwright() as p:
         print("engine did not load; status line:", page.inner_text("#status"), "| page errors:", errors, "| wasm:", wasm_requests)
         raise
     check("engine loaded via WebAssembly", any(u.endswith("psc_engine.wasm") for u in wasm_requests), str(wasm_requests))
-    check("engine version", page.evaluate("window.psc.version") == "0.2.0")
+    check("engine version", page.evaluate("window.psc.version") == json.load(open("package.json"))["version"])
 
     tap(page, ["1", "2", "+", "3", "×", "4", "="])
     check("12+3×4 = 24", page.inner_text("#result") == "24", page.inner_text("#result"))
