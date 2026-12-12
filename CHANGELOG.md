@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 (2026-12-11)
+- LaTeX mode: typed or pasted LaTeX, live KaTeX preview (bundled offline), CALCULATE, PLOT, copy as LaTeX or computational syntax, EXPR mode, examples.
+- Common math AST psc-ast/1 with JSON schema; API ops parse, compute, convert, render, schema; plot/analyze accept LaTeX or AST.
+- Unsupported notation (integrals, derivatives, sums, products, limits, matrices, systems...) is rendered and reported, never given a fabricated value.
+- Collapsible graph analysis panel. Tests: tests/test_latex.mjs (166 checks), tests/latex_check.py.
+
 ## v0.3.0 - 2026-12-11 - Graphing calculator
 - New GRAPH mode: cartesian, parametric and polar curves (up to 7), legend, grid, axis labels; pinch-zoom, pan, wheel zoom; trace; roots, extrema and intersections; autoscale, reset, full screen; PNG and CSV export; DEG/RAD; editable x, y and t/theta ranges.
 - Parameters detected automatically with sliders (editable min, max, step) and live updates; shared parameter model (docs/API.md).

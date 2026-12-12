@@ -1,0 +1,127 @@
+// Pocket Scientific Computer - LaTeX mode (v0.4). UI only: parsing and
+// conversion live in psc-math.js (no evaluation), every number comes from the
+// C/WASM engine, rendering is the locally bundled KaTeX (vendor/katex).
+import { parseLatex, parseExpr, toLatex, toExpr, computeAst, graphTarget, analyzeAst } from "./psc-math.js";
+
+export const TEX_EXAMPLES = [
+  { name: "Fraction with root = 1.5", text: "\\frac{3+\\sqrt{81}}{2^3}" },
+  { name: "sin\u00b2 + cos\u00b2 = 1 (RAD)", text: "\\sin^2\\left(\\frac{\\pi}{4}\\right)+\\cos^2\\left(\\frac{\\pi}{4}\\right)", angle: 1 },
+  { name: "ln(e\u2075) + \u221a49 = 12", text: "\\ln(e^5)+\\sqrt{49}" },
+  { name: "Complex: (3+4i)(3\u22124i) = 25", text: "(3+4i)(3-4i)" },
+  { name: "Damped oscillation \u2192 PLOT", text: "y=2e^{-0.15x}\\cos(3x)" },
+  { name: "Definite integral (not computed yet)", text: "\\int_0^\\pi x^2\\sin(x)\\,dx" },
+  { name: "Nested fraction", text: "\\frac{1+\\frac{1}{1+\\frac{1}{2}}}{3}" },
+  { name: "nth root and log base", text: "\\sqrt[3]{27}+\\log_2 8" },
+  { name: "Euler's identity", text: "e^{i\\pi}+1" },
+  { name: "Matrix (render only)", text: "\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}" },
+  { name: "Derivative (render only)", text: "\\frac{d}{dx}\\left(x^3\\right)" },
+  { name: "Summation (render only)", text: "\\sum_{k=1}^{10} k^2" },
+  { name: "System of equations (render only)", text: "\\begin{cases}2x+y=5\\\\x-y=1\\end{cases}" },
+  { name: "Polar rose \u2192 PLOT", text: "r=4\\cos(3\\theta)" },
+  { name: "Logistic function \u2192 PLOT", text: "f(x)=\\frac{1}{1+e^{-x}}" },
+  { name: "Python-style expression", mode: "expr", text: "math.sqrt(2)**2 + 3*(4+1)" },
+];
+
+export function initTex(engine, ui) {
+  const $ = (id) => document.getElementById(id);
+  const root = $("tex"), input = $("tIn"), prev = $("tPrev"), note = $("tNote"), res = $("tRes"), resMath = $("tResMath"), syn = $("tSyn");
+  const st = { mode: "latex", doc: null, error: null, last: null };
+  const metrics = { updateMs: [] };
+  let timer = 0;
+  const katexOk = () => typeof window.katex !== "undefined";
+  function render(el, latex, display = true) {
+    if (katexOk()) window.katex.render(latex, el, { displayMode: display, throwOnError: false, output: "htmlAndMathml", strict: "ignore" });
+    else el.textContent = latex;
+  }
+  function setNote(kind, html) { note.className = "tnote " + (kind || ""); note.innerHTML = html; }
+  const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+  function parse() {
+    const text = input.value;
+    if (!text.trim()) return { doc: null, error: null };
+    try { return { doc: st.mode === "latex" ? parseLatex(text) : parseExpr(engine, text), error: null }; }
+    catch (e) { return { doc: null, error: e }; }
+  }
+  function update() {
+    const t0 = performance.now();
+    const p = parse();
+    st.doc = p.doc; st.error = p.error; st.last = null; res.hidden = true;
+    if (!input.value.trim()) { prev.textContent = ""; syn.textContent = ""; setNote("", "Type or paste " + (st.mode === "latex" ? "LaTeX" : "an expression") + ". The preview shows how it is understood."); return; }
+    if (p.error) {
+      const pos = p.error.pos, txt = input.value;
+      if (st.mode === "latex") { render(prev, txt); prev.classList.add("raw"); } else { prev.textContent = ""; }
+      setNote("err", "\u2716 " + esc(p.error.message) + " (at position " + (pos + 1) + ")<br><code>" + esc(txt.slice(Math.max(0, pos - 20), pos)) + "<b>\u25b8</b>" + esc(txt.slice(pos, pos + 20)) + "</code>");
+      syn.textContent = "";
+    } else {
+      prev.classList.remove("raw");
+      const root2 = p.doc.root;
+      render(prev, toLatex(root2));
+      let expr = null; try { expr = toExpr(root2); } catch {}
+      syn.innerHTML = expr ? "Computational syntax: <code>" + esc(expr) + "</code>" : "No computational form yet.";
+      const a = analyzeAst(root2), g = graphTarget(root2);
+      if (a.unsupported.length) setNote("warn", "\u26a0 Recognised. Computing " + esc(a.unsupported.join(", ")) + " needs a future capability.");
+      else if (g) setNote("info", "Graphable function of " + (g.var === "theta" ? "\u03b8" : g.var) + (g.params.length ? " with parameters " + esc(g.params.join(", ")) : "") + ": press PLOT.");
+      else if (root2.type === "eq") setNote("warn", "\u26a0 Recognised as an equation. Solving equations needs a future capability.");
+      else setNote("ok", "Ready: press CALCULATE.");
+    }
+    metrics.updateMs.push(performance.now() - t0); if (metrics.updateMs.length > 200) metrics.updateMs.shift();
+  }
+  function calculate() {
+    clearTimeout(timer); update();
+    if (!st.doc) return;
+    const r = computeAst(engine, st.doc);
+    if (r.ok) {
+      st.last = r; res.hidden = false;
+      render(resMath, (st.doc.root.type === "num" ? "" : toLatex(st.doc.root) + " = ") + r.latex);
+      setNote("ok", "\u2714 Computed by the C engine (" + (engine.getAngle() ? "RAD" : "DEG") + ").");
+    } else if (r.status === "unsupported") setNote("warn", "\u26a0 Not computed yet: " + esc(r.unsupported.join(", ")) + ". This needs a future capability, so no value is shown.");
+    else if (r.status === "graph" || (r.status === "variables" && r.graph)) setNote("info", esc(r.detail));
+    else setNote("err", "\u2716 " + esc(r.detail));
+  }
+  function plot() {
+    clearTimeout(timer); update();
+    if (!st.doc) return;
+    const g = graphTarget(st.doc.root);
+    if (!g) { setNote("warn", "\u26a0 Not graphable: PLOT needs y = f(x), r = f(\u03b8), f(x) = ... or an expression in x (single-letter parameters allowed)."); return; }
+    ui.plot(g);
+  }
+  function insertAtCaret(text) {
+    const s = input.selectionStart ?? input.value.length, e = input.selectionEnd ?? s;
+    input.value = input.value.slice(0, s) + text + input.value.slice(e);
+    input.setSelectionRange(s + text.length, s + text.length);
+    update();
+  }
+  function setMode(m, convert = true) {
+    if (m === st.mode) return;
+    if (convert && st.doc) { try { input.value = m === "latex" ? toLatex(st.doc.root) : toExpr(st.doc.root); } catch {} }
+    st.mode = m;
+    $("tModeTex").setAttribute("aria-pressed", String(m === "latex")); $("tModeExpr").setAttribute("aria-pressed", String(m === "expr"));
+    input.placeholder = m === "latex" ? "Type or paste LaTeX, e.g. \\frac{3+\\sqrt{81}}{2^3}" : "Type or paste an expression, e.g. (3+sqrt(81))/2^3";
+    update();
+  }
+  function load(i) {
+    const ex = TEX_EXAMPLES[i]; if (!ex) return;
+    if (ex.angle !== undefined) { ui.setAngle(ex.angle); angleLabel(); }
+    setMode(ex.mode || "latex", false);
+    input.value = ex.text; update();
+  }
+  const angleLabel = () => ($("tAngle").textContent = ui.getAngle() ? "RAD" : "DEG");
+  input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(update, 120); });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); calculate(); } });
+  $("tCalc").onclick = calculate; $("tPlot").onclick = plot;
+  $("tClear").onclick = () => { input.value = ""; update(); input.focus(); };
+  $("tModeTex").onclick = () => setMode("latex"); $("tModeExpr").onclick = () => setMode("expr");
+  $("tAngle").onclick = () => { ui.setAngle(ui.getAngle() ? 0 : 1); angleLabel(); if (st.last) calculate(); };
+  $("tPaste").onclick = async () => { const t = await ui.readClipboard(); if (t === null) ui.openPasteDialog((x) => insertAtCaret(x.trim())); else insertAtCaret(String(t).trim()); };
+  $("tCopyTex").onclick = () => { if (st.doc) ui.copy(toLatex(st.doc.root)); else if (input.value) ui.copy(input.value); };
+  $("tCopyExpr").onclick = () => { try { if (st.doc) ui.copy(toExpr(st.doc.root)); } catch { ui.toast("No computational form: this needs a future capability"); } };
+  $("tResCopyTex").onclick = () => st.last && ui.copy(st.last.latex);
+  $("tResCopyTxt").onclick = () => st.last && ui.copy(st.last.text);
+  const sel = $("tEx");
+  TEX_EXAMPLES.forEach((ex, i) => { const o = document.createElement("option"); o.value = String(i); o.textContent = ex.name; sel.append(o); });
+  sel.onchange = () => { if (sel.value !== "") load(+sel.value); sel.value = ""; };
+  window.pscTex = { state: st, metrics, load, calculate, plot, setMode, examples: TEX_EXAMPLES, update };
+  return {
+    show() { root.hidden = false; angleLabel(); if (!input.value) load(0); else update(); },
+    hide() { root.hidden = true; },
+  };
+}

@@ -1,4 +1,4 @@
-// Pocket Scientific Computer - user interface (v0.3: calculator + GRAPH mode in graph.js)
+// Pocket Scientific Computer - user interface (calculator; GRAPH mode in graph.js, LaTeX mode in tex.js)
 // UI only: every calculation, conversion and number format is done by the C
 // engine compiled to WebAssembly (engine/psc_engine.wasm via psc-engine.js).
 import { loadEngine } from "./psc-engine.js";
@@ -227,7 +227,7 @@ document.addEventListener("keydown", (ev) => {
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
   if (!$("sheet").hidden) { if (ev.key === "Escape") closeSheet(); return; }
   if (!pasteDialog.hidden) { if (ev.key === "Escape") closePasteDialog(); return; }
-  if (app.classList.contains("graphing")) return;
+  if (app.classList.contains("graphing") || app.classList.contains("texing")) return;
   if (ev.target !== exprEl && /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName || "")) return;
   const inField = document.activeElement === exprEl;
   if (ev.key === "Enter" || ev.key === "=") { ev.preventDefault(); return evaluate(); }
@@ -424,22 +424,27 @@ exprEl.addEventListener("paste", (ev) => {
   insertPasted(t);
 });
 
-// ---------- GRAPH mode (v0.3) ----------
-let graphUi = null;
+// ---------- GRAPH mode (v0.3) and LaTeX mode (v0.4) ----------
+let graphUi = null, texUi = null, mode = "calc";
 function initGraphMode() {
-  import("./graph.js").then((m) => {
-    graphUi = m.initGraph(engine, { readClipboard, openPasteDialog, toast });
-    if (location.hash === "#graph") setGraph(true);
-  }).catch((e) => console.warn("graph module failed", e));
+  Promise.all([import("./graph.js"), import("./tex.js")]).then(([g, t]) => {
+    graphUi = g.initGraph(engine, { readClipboard, openPasteDialog, toast });
+    texUi = t.initTex(engine, { readClipboard, openPasteDialog, toast, copy,
+      getAngle: () => settings.angle, setAngle: (a) => { settings.angle = a; applySettings(); render(); },
+      plot: (gt) => { window.pscGraph.plotFunction(gt); setMode("graph"); } });
+    if (location.hash === "#graph") setMode("graph"); else if (location.hash === "#latex") setMode("tex");
+  }).catch((e) => console.warn("graph/LaTeX modules failed", e));
 }
-function setGraph(on) {
-  if (!graphUi) return;
-  app.classList.toggle("graphing", on);
-  $("graphToggle").setAttribute("aria-pressed", String(on));
-  $("graphToggle").textContent = on ? "CALC" : "GRAPH";
-  if (on) graphUi.show(); else { graphUi.hide(); app.classList.remove("gfull"); }
+function setMode(m) {
+  if (!graphUi || !texUi) return;
+  mode = m;
+  app.classList.toggle("graphing", m === "graph"); app.classList.toggle("texing", m === "tex");
+  for (const [id, mm, label] of [["graphToggle", "graph", "GRAPH"], ["texToggle", "tex", "LaTeX"]]) { $(id).setAttribute("aria-pressed", String(m === mm)); $(id).textContent = m === mm ? "CALC" : label; }
+  if (m === "graph") graphUi.show(); else { graphUi.hide(); app.classList.remove("gfull"); }
+  if (m === "tex") texUi.show(); else texUi.hide();
 }
-$("graphToggle").onclick = () => setGraph(!app.classList.contains("graphing"));
+$("graphToggle").onclick = () => setMode(mode === "graph" ? "calc" : "graph");
+$("texToggle").onclick = () => setMode(mode === "tex" ? "calc" : "tex");
 
 // ---------- PWA ----------
 const isNativeApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());

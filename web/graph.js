@@ -193,6 +193,7 @@ export function initGraph(engine, ui) {
         for (const m of G.analyze(ys[i].a, ys[j].a, ys[i].sym, v.x0, v.x1, 1)) out.push({ ...m, color: "#fff" });
     });
     st.marks = out;
+    $("gSum").textContent = "ROOTS · EXTREMA · INTERSECTIONS (" + out.length + ")";
     const info = $("gInfo");
     const label = { root: "root", min: "min", max: "max", intersection: "∩" };
     info.innerHTML = out.length ? out.slice(0, 24).map((m) => '<span class="gm"><i style="background:' + m.color + '"></i>' + label[m.type] + " (" + fmt(m.x) + ", " + fmt(m.y) + ")</span>").join("") + (out.length > 24 ? " …" : "") : (st.funcs.some((f) => f.kind === "y") ? '<span class="gm dim">No roots, extrema or intersections in view</span>' : "");
@@ -339,9 +340,16 @@ export function initGraph(engine, ui) {
 
   const api = createApi(engine);
   window.pscApi = api;
-  window.pscGraph = { state: st, metrics, setExample, addFunc, draw: () => { draw(); return metrics.lastDraw; }, csvText, autoscale, resetView, EXAMPLES };
+  function plotFunction(g) { // from LaTeX mode: add y = f(x) or r = f(theta), fit the view when shown
+    addFunc(g.kind === "polar" ? "polar" : "y", g.expr); st.pendingFit = true;
+  }
+  window.pscGraph = { state: st, metrics, setExample, addFunc, plotFunction, draw: () => { draw(); return metrics.lastDraw; }, csvText, autoscale, resetView, EXAMPLES };
   return {
-    show() { root.hidden = false; if (!st.funcs.length) setExample(2); requestDraw(true); },
+    show() {
+      root.hidden = false; if (!st.funcs.length) setExample(2);
+      if (st.pendingFit) { st.pendingFit = false; requestAnimationFrame(() => { resetView(); if (st.funcs.some((f) => f.kind !== "y")) autoscale(); else { autoscale(); } }); }
+      requestDraw(true);
+    },
     hide() { root.hidden = true; },
   };
 }

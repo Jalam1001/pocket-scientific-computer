@@ -10,7 +10,9 @@
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="preload" href="fonts/plexmono.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
   <link rel="stylesheet" href="styles.css">
+  <script defer src="vendor/katex/katex.min.js"></script>
 </head>
 <body>
   <div class="app" id="app">
@@ -19,6 +21,7 @@
       <div class="actions">
         <button class="tkey" id="installBtn" hidden>INSTALL</button>
         <button class="tkey gkey" id="graphToggle" aria-pressed="false">GRAPH</button>
+        <button class="tkey gkey" id="texToggle" aria-pressed="false">LaTeX</button>
         <button class="tkey" id="historyToggle" aria-controls="history" aria-expanded="false">HISTORY</button>
       </div>
     </header>
@@ -133,7 +136,7 @@
         <div class="gside">
           <div id="gFuncs"></div>
           <div class="gadd"><button class="tkey small" id="gAdd">+ y=f(x)</button><button class="tkey small" id="gAddP">+ x(t),y(t)</button><button class="tkey small" id="gAddR">+ r(θ)</button><button class="tkey small" id="gPaste">PASTE</button></div>
-          <div class="ginfo" id="gInfo"></div>
+          <details class="gdet" id="gDet" open><summary id="gSum">ROOTS · EXTREMA · INTERSECTIONS</summary><div class="ginfo" id="gInfo"></div></details>
           <h3 class="ghead" id="gParamsHead" hidden>PARAMETERS</h3>
           <div id="gParams"></div>
           <div class="granges">
@@ -143,6 +146,20 @@
           </div>
         </div>
       </div>
+    </section>
+    <section class="tex" id="tex" hidden aria-label="LaTeX mode">
+      <div class="tbar">
+        <div class="seg" role="group" aria-label="Input mode"><button class="ck" id="tModeTex" aria-pressed="true">LaTeX</button><button class="ck" id="tModeExpr" aria-pressed="false">EXPR</button></div>
+        <select id="tEx" aria-label="Examples"><option value="">EXAMPLES ▾</option></select>
+        <button class="ck" id="tAngle" title="Angle unit (shared with the calculator)">DEG</button>
+      </div>
+      <textarea id="tIn" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Expression input"></textarea>
+      <div class="tbtns"><button class="tkey small" id="tPaste">PASTE</button><button class="tkey small" id="tCopyTex">COPY LaTeX</button><button class="tkey small" id="tCopyExpr">COPY EXPR</button><button class="tkey small" id="tClear">CLEAR</button></div>
+      <div class="tprev" id="tPrev" aria-live="polite"></div>
+      <div class="tnote" id="tNote"></div>
+      <div class="tgo"><button class="k eq" id="tCalc">CALCULATE</button><button class="k op" id="tPlot">PLOT</button></div>
+      <div class="tres" id="tRes" hidden><div class="tres-math" id="tResMath"></div><div class="tres-btns"><button class="tkey small" id="tResCopyTex">COPY LaTeX</button><button class="tkey small" id="tResCopyTxt">COPY TEXT</button></div></div>
+      <div class="tsyn" id="tSyn"></div>
     </section>
     <div class="sheet" id="gExport" hidden>
       <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="gExportTitle">

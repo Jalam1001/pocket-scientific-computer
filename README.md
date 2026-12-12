@@ -103,3 +103,16 @@ Or from a computer: `adb install -r PocketScientificComputer-v0.2.0.apk`.
 
 ## License
 MIT
+
+## LaTeX mode (v0.4)
+
+Tap **LaTeX** in the top bar, then type or paste LaTeX such as \frac{3+\sqrt{81}}{2^3}. The input is rendered as you type, using KaTeX bundled in the app, so it works offline.
+
+- **CALCULATE** evaluates the input in the C engine.
+- **PLOT** draws y = f(x), r = f(\theta) or f(x) = ...
+- **COPY LaTeX** and **COPY EXPR** copy the input in either form.
+- **EXPR** switches to conventional or Python-style input.
+
+Notation that cannot be computed yet, such as integrals, derivatives, sums, matrices and systems, is still rendered, and is reported as needing a future capability.
+
+Docs: docs/LATEX.md (grammar and limits), docs/AST.md (math AST psc-ast/1, schema in web/psc-ast-1.schema.json), docs/API.md (JSON interface).

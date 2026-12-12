@@ -1,13 +1,28 @@
-// Pocket Scientific Computer - JSON-in / JSON-out API layer (v0.3).
+// Pocket Scientific Computer - JSON-in / JSON-out API layer (v0.3, v0.4 adds parse/compute/convert/render/schema).
 // A structured entry point for scripts and future AI agents: every request is
 // a plain JSON object, every answer is a plain JSON object. It only marshals
 // data; all mathematics runs in the C/WASM engine. See docs/API.md.
+import { AST_VERSION, MathError, parseLatex, parseExpr, toLatex, toExpr, computeAst, graphTarget, analyzeAst } from "./psc-math.js";
+export const NODE_TYPES = ["num", "const", "var", "ans", "neg", "bin", "call", "eq", "def", "rel", "system", "piecewise", "vector", "matrix", "sum", "prod", "integral", "deriv", "limit"];
 export function createApi(engine) {
   const G = engine.graph;
   const SLOT_A = 14, SLOT_B = 15; // scratch slots reserved for API calls (the UI uses 0-13)
   const KIND = { cartesian: 0, parametric: 1, polar: 2 };
   const VAR = { cartesian: "x", parametric: "t", polar: "theta" };
+  function toDoc(req) {
+    if (req.ast) { const d = req.ast.root ? req.ast : { schema: AST_VERSION, root: req.ast }; if (d.schema && d.schema !== AST_VERSION) throw new MathError("Unsupported AST schema " + d.schema); return d; }
+    const fmt = req.format || "expr";
+    if (fmt === "latex") return parseLatex(req.text);
+    if (fmt === "expr") return parseExpr(engine, req.text);
+    throw new MathError("format must be latex or expr");
+  }
+  const safe = (f) => { try { return f(); } catch { return null; } };
   function prep(req) {
+    if ((req.format || req.ast) && req.expr === undefined && req.x === undefined) {
+      const g = graphTarget(toDoc(req).root);
+      if (!g) throw new MathError("Not a graphable function of x, t or theta");
+      req = { ...req, expr: g.expr, kind: g.kind === "polar" ? "polar" : "cartesian" };
+    }
     const kind = req.kind || "cartesian";
     if (!(kind in KIND)) throw new Error("kind must be cartesian, parametric or polar");
     if (req.angle) engine.setAngle(req.angle === "rad" ? 1 : 0);
@@ -44,6 +59,19 @@ export function createApi(engine) {
       return { ok: true, points: G.analyze(SLOT_A, b, p.sym, r[0], r[1], b >= 0 ? 1 : 3) };
     },
     autoscale: (req) => { const p = prep(req); const r = p.t || req.range || [-10, 10]; const a = G.autoscale(p.k, SLOT_A, SLOT_B, p.sym, r[0], r[1]); return a ? { ok: true, x: [a[0], a[1]], y: [a[2], a[3]] } : { ok: false, detail: "no finite values" }; },
+    parse: (req) => {
+      const d = toDoc(req), a = analyzeAst(d.root);
+      return { ok: true, ast: d, latex: toLatex(d.root), expr: safe(() => toExpr(d.root)), graph: graphTarget(d.root), unsupported: a.unsupported, variables: a.freeVars };
+    },
+    compute: (req) => computeAst(engine, toDoc(req), { vars: req.vars, angle: req.angle }),
+    render: (req) => ({ ok: true, latex: toLatex(toDoc(req).root) }),
+    convert: (req) => {
+      const d = toDoc({ ...req, format: req.from || req.format }), out = { ok: true };
+      const to = req.to || "ast";
+      if (to === "latex") out.latex = toLatex(d.root); else if (to === "expr") out.expr = toExpr(d.root); else out.ast = d;
+      return out;
+    },
+    schema: () => ({ ok: true, version: AST_VERSION, nodeTypes: NODE_TYPES, url: "psc-ast-1.schema.json" }),
     info: () => ({ ok: true, version: engine.version, ops: Object.keys(handlers), functions: engine.functions().map((f) => f.name), constants: engine.constants().map((c) => c.symbol) }),
   };
   return function call(request) {
@@ -52,6 +80,6 @@ export function createApi(engine) {
       const h = handlers[req && req.op];
       if (!h) return { ok: false, detail: "unknown op; try {\"op\":\"info\"}" };
       return h(req);
-    } catch (e) { return { ok: false, detail: String(e.message || e), ...(e.info ? { error: e.info.err, pos: e.info.pos } : {}) }; }
+    } catch (e) { return { ok: false, detail: String(e.message || e), ...(e instanceof MathError ? { kind: e.kind, pos: e.pos } : {}), ...(e.info ? { error: e.info.err, pos: e.info.pos } : {}) }; }
   };
 }

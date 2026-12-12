@@ -41,3 +41,23 @@ The parser compiles text into a postfix program (\`psc_prog\`): instructions \`n
 ## Parameter model
 
 Every free identifier in a graph expression is a named symbol in one table shared by all functions (A in two functions is the same parameter). The plot variable (x, t or theta) is chosen per function; all other symbols are parameters with a value (default 1) and, in the UI, a slider with editable min, max and step.
+
+## v0.4 ops: math AST and LaTeX
+
+All ops take either format ("latex" or "expr") plus text, or ast (a psc-ast/1 document or node). Errors return {ok:false, detail, kind, pos}.
+
+| op | request | response |
+|---|---|---|
+| parse | format, text | {ok, ast, latex, expr (null if no computational form), graph, unsupported[], variables[]} |
+| compute | format+text or ast, vars?, angle? | {ok:true, status:"ok", text, latex, re, im} or {ok:false, status:"unsupported"/"variables"/"graph"/"error", detail, unsupported?} |
+| convert | from ("latex"/"expr") or ast, text, to ("latex"/"expr"/"ast") | {ok, latex} / {ok, expr} / {ok, ast} |
+| render | format+text or ast | {ok, latex} (canonical LaTeX for display) |
+| schema | | {ok, version:"psc-ast/1", nodeTypes[], url} |
+| plot, analyze, sample | format+text or ast instead of expr | same as v0.3; the function is taken from y=..., r=..., f(x)=... or a bare expression |
+
+Example:
+
+    pscApi.call({op:"compute", format:"latex", text:"\\frac{3+\\sqrt{81}}{2^3}"})  // {ok:true, status:"ok", text:"1.5", ...}
+    pscApi.call({op:"compute", format:"latex", text:"\\int_0^\\pi x^2\\sin(x)\\,dx"}) // {ok:false, status:"unsupported", unsupported:["definite integrals"]}
+
+The schema is in docs/AST.md and web/psc-ast-1.schema.json. No op ever evaluates input as JavaScript or Python.
