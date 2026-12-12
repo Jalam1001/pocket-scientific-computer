@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.1 - 2026-12-11 - Display fit fix
+- Fixed long results being clipped at the right edge of the LCD on phones. The result font now shrinks to fit (down to 55% of its normal size). If the result still doesn't fit, it is shown with fewer digits in scientific notation, using the engine's own formatter.
+- Copy and history keep the full-precision result.
+- A long expression shows its tail (the end of the expression) after evaluation or when the field loses focus, and can still be scrolled.
+- Scientific keys on phones are slightly taller, with slightly larger labels.
+- Android: versionCode 3 / versionName 0.2.1, signed with the same release key. The PWA cache version is bumped.
+
 ## v0.2.0 — 2026-12-11 — Scientific calculator
 - **Engine (C → WASM)** rewritten as modules (`parser.c`, `functions.c`, `constants.c`, `units.c`, `format.c`, `api.c`) with complex-valued evaluation.
 - Trig and inverse trig with DEG/RAD (exact values at multiples of 90° in DEG); hyperbolic and inverse hyperbolic functions.

@@ -50,6 +50,7 @@ const expr = () => exprEl.value;
 function caret() { return exprEl.selectionStart ?? exprEl.value.length; }
 function setExpr(v, pos = v.length) { exprEl.value = v; exprEl.setSelectionRange(pos, pos); scrollCaret(); render(); }
 function scrollCaret() { if (caret() >= exprEl.value.length) exprEl.scrollLeft = exprEl.scrollWidth; }
+exprEl.addEventListener("blur", () => { exprEl.scrollLeft = exprEl.scrollWidth; });
 function insert(text) {
   if (!engine) return;
   if (justEvaluated) {
@@ -84,32 +85,76 @@ function evaluate() {
     engine.storeAns();
     addHistory(expr(), r.text);
     justEvaluated = true;
-    resultEl.textContent = r.text; resultEl.className = "result final";
+    showResult(r.text, "result final", expr());
     setStatus("Ans = " + r.text);
   } else {
-    resultEl.textContent = r.detail || r.text; resultEl.className = "result error";
+    resultEl.textContent = r.detail || r.text; resultEl.className = "result error"; shownResult = ""; shownSource = null;
     // report where the problem is (engine gives a UTF-8 byte offset)
     setStatus("Error at position " + (byteToCharIndex(expr(), r.pos) + 1));
   }
 }
 function byteToCharIndex(s, b) { let bytes = 0, i = 0; const enc = new TextEncoder(); for (const ch of s) { if (bytes >= b) break; bytes += enc.encode(ch).length; i += ch.length; } return i; }
 
-// shrink the result font so long numbers fit the LCD
-function fitResult() {
-  resultEl.style.fontSize = "";
-  const w = resultEl.clientWidth, sw = resultEl.scrollWidth;
-  if (sw > w && w > 0) {
-    const fs = parseFloat(getComputedStyle(resultEl).fontSize);
-    resultEl.style.fontSize = Math.max(fs * 0.5, fs * w / sw * 0.97) + "px";
-  }
+// ---------- display fitting (v0.2.1) ----------
+// shownResult keeps the full-precision text of the value on display; copy uses
+// it. Fitting only changes what the LCD draws, never history, Ans or the engine.
+let shownResult = "0";
+let shownSource = null;       // expression that produced the displayed value
+let fitting = false;
+
+// Re-render the displayed value with d significant digits in scientific
+// notation, using the engine's own formatter, then restore the user's settings.
+function sciVariant(d) {
+  if (!shownSource) return null;
+  engine.setDisplay(1, d);
+  const r = engine.evaluate(shownSource);
+  engine.setDisplay(settings.fmt, settings.digits);
+  return r.ok ? r.text : null;
 }
-new MutationObserver(fitResult).observe(resultEl, { childList: true, characterData: true, subtree: true });
+function showResult(text, cls, source) {
+  shownResult = text; shownSource = source;
+  resultEl.className = cls;
+  resultEl.textContent = cls.includes("final") ? text : "= " + text;
+  fitResult();
+}
+function fitResult() {
+  if (fitting) return;
+  if (resultEl.classList.contains("error")) { resultEl.style.fontSize = ""; return; }
+  fitting = true;
+  try {
+    const prefix = resultEl.classList.contains("final") ? "" : "= ";
+    resultEl.style.fontSize = "";
+    resultEl.textContent = prefix + shownResult;
+    if (!resultEl.clientWidth) return;
+    const base = parseFloat(getComputedStyle(resultEl).fontSize);
+    const minPx = Math.max(15, base * 0.55);
+    const fits = () => resultEl.scrollWidth <= resultEl.clientWidth + 0.5;
+    const shrink = () => {
+      if (fits()) return true;
+      resultEl.style.fontSize = Math.max(minPx, base * resultEl.clientWidth / resultEl.scrollWidth * 0.98) + "px";
+      return fits();
+    };
+    if (shrink() || !engine) return;
+    // still too wide at the minimum size: show fewer digits in scientific notation
+    for (let d = 10; d >= 2; d--) {
+      const t = sciVariant(d);
+      if (!t) continue;
+      resultEl.style.fontSize = "";
+      resultEl.textContent = prefix + t;
+      if (shrink()) return;
+    }
+  } finally { fitting = false; }
+}
+// no MutationObserver: it would re-trigger on our own writes
+// resultEl, { childList: true, characterData: true, subtree: true });
 window.addEventListener("resize", fitResult);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitResult);
+
 function render() {
-  resultEl.className = "result";
-  if (!expr()) { resultEl.textContent = "0"; return; }
+  if (!expr()) { showResult("0", "result", null); return; }
   const r = engine ? engine.evaluate(expr()) : null;
-  resultEl.textContent = r && r.ok ? "= " + r.text : ""; // live preview; errors show on "="
+  if (r && r.ok) showResult(r.text, "result", expr()); // live preview; errors show on "="
+  else { resultEl.className = "result"; resultEl.textContent = ""; shownResult = ""; shownSource = null; }
 }
 
 // ---------- history ----------
@@ -143,7 +188,7 @@ async function copy(text) {
 }
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => (t.hidden = true), 1400); }
 $("copyExpr").onclick = () => expr() && copy(expr());
-$("copyResult").onclick = () => { const t = resultEl.textContent.replace(/^= /, ""); if (t && !resultEl.classList.contains("error")) copy(t); };
+$("copyResult").onclick = () => { if (shownResult && !resultEl.classList.contains("error")) copy(shownResult); };
 
 // ---------- keys ----------
 function press(key, shiftKey) {
@@ -174,7 +219,7 @@ exprEl.addEventListener("input", () => {
   const s = exprEl.selectionStart, v = exprEl.value;
   const nv = v.replace(/\*/g, "×").replace(/\//g, "÷");
   if (nv !== v) { exprEl.value = nv; exprEl.setSelectionRange(s, s); }
-  justEvaluated = false; render();
+  justEvaluated = false; render(); scrollCaret();
 });
 const KEYMAP = { "*": "×", "/": "÷", "-": "−", "+": "+", "^": "^", "!": "!", ",": ",", Enter: "=", "=": "=", Backspace: "back", Escape: "clear" };
 document.addEventListener("keydown", (ev) => {
@@ -219,7 +264,7 @@ function unitsPanel(body) {
   const catSel = el("select"); catSel.id = "unitCat";
   for (const g of cats) { const o = el("option", null, g.category[0].toUpperCase() + g.category.slice(1)); o.value = g.category; catSel.append(o); }
   const val = el("input"); val.id = "unitVal"; val.inputMode = "decimal"; val.autocomplete = "off";
-  const last = resultEl.classList.contains("final") ? resultEl.textContent : "1";
+  const last = resultEl.classList.contains("final") ? shownResult : "1";
   val.value = /i|∠/.test(last) ? "1" : last;
   const fromSel = el("select"), toSel = el("select"); fromSel.id = "unitFrom"; toSel.id = "unitTo";
   const swap = el("button", "tkey", "⇄"); swap.title = "Swap units";
